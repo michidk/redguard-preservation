@@ -164,6 +164,24 @@ impl SaveObject {
         Ok(())
     }
 
+    /// Replace the retained signed heading-change word without recomputing pose.
+    /// Identity and complete packed framing validate before mutation. The full
+    /// signed word and every unrelated body, reference and tail byte are retained.
+    /// This does not validate other controller fields or a complete save slot.
+    pub fn replace_heading_change(&mut self, owner: SaveActorBinding, value: i16) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: heading-change owner identity mismatch",
+                self.object_id
+            )));
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        self.body[0x1a9..0x1ab].copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+
     /// Replace independent retained spatial histories and embedded model bits.
     /// The binding must identify this saved allocation. All other body fields,
     /// conditional tails and redundant trailing vectors remain byte-identical.

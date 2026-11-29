@@ -625,6 +625,11 @@ saved object/runtime identity and validating packed framing. It does not alter
 script references, task fields, other controller values or conditional tails.
 Its stage-suppression semantics are described in [SOUP](../engine/SOUP.md).
 
+The heading-change field is a complete signed sixteen-bit word, separate from
+logical angles and model matrices. Replacing it preserves the stored word without
+wrapping an angle or refreshing a model. See the
+[heading change property](../engine/SOUPPROPS.md#heading-change-property).
+
 ## Actor script continuation
 
 The actor body retains script data, entry, cursor and return references at
