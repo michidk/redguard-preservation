@@ -718,6 +718,19 @@ nothing. Once the log file is opened, the engine writes the text, closes the
 file and starts the logbook icon without checking the write result. A suppressed
 tag or failed file open leaves the icon unchanged.
 
+The shared journal writer opens the file in binary append mode. Each successful
+open writes the current style character followed by a comma, the supplied text
+bytes and CRLF. Its normal style character is `7`; manual entry temporarily
+uses `9` and restores `7`. The text is not escaped or converted to UTF-8.
+Embedded carriage returns remain bytes in the stored text and split records
+when the reader reloads it. Appending does not repair or insert a separator
+after an existing unterminated document.
+
+The duplicate tag table and text are independent owners. Unknown labels and
+failed file opens can retain a tag without text. New Game deletes the text
+without clearing the tag table. A complete saved journal therefore retains both
+the current text and current tag table; neither reconstructs the other.
+
 ## Logbook icon
 
 When a new logbook entry is written and the icon is not already playing,
