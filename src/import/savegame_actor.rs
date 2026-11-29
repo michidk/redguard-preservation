@@ -212,6 +212,40 @@ impl SaveObject {
         Ok(())
     }
 
+    /// Replace only an existing position-link allocation's saved owner identity.
+    /// None clears the owner while retaining its allocation, offset and caches.
+    /// Receiver identity, target ownership and complete packed framing validate
+    /// before mutation. Missing allocations reject rather than creating state.
+    /// Every other reference, controller and tail byte remains unchanged.
+    pub fn replace_position_link_owner(
+        &mut self,
+        owner: SaveActorBinding,
+        target: Option<i32>,
+        owners: &SaveActorOwners,
+    ) -> Result<()> {
+        let invalid = |field: &str| {
+            Error::Parse(format!(
+                "save game SMOB actor {}: position-link {field}",
+                self.object_id
+            ))
+        };
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(invalid("receiver identity mismatch"));
+        }
+        owners.receiver(owner.object_id)?;
+        if let Some(target) = target {
+            owners.receiver(target)?;
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        if self.position_link()?.is_none() {
+            return Err(invalid("allocation absent"));
+        }
+        self.opaque_60.as_mut().unwrap()[..4].copy_from_slice(&target.unwrap_or(-1).to_le_bytes());
+        Ok(())
+    }
+
     /// Replace the retained move.vx/vy/vz words without moving the actor.
     /// Saved/runtime identity and full packed framing validate before mutation.
     /// All signed bits, other controller fields, references and tails are retained.

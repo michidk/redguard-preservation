@@ -257,7 +257,9 @@ or mismatched owners invalidate the complete binding population before native
 state is replaced. The optional position-link record retains its allocation
 even after its owner is cleared. Its signed owner word is followed by the Q8
 offset triple, cached position triple and previous cached position triple.
-Detachment clears the owner but preserves the allocation and both caches.
+Detachment clears only the owner. The allocation, stored offset, both caches and
+remaining allocation bytes are retained. An owner identity replacement does not
+refresh either cache or derive a new offset.
 
 ### Selected and previous model frames
 

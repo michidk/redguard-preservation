@@ -638,3 +638,101 @@ fn authentic_world1_world20_world30_changed_support_reference() {
         support_roundtrip(parse_save_objects(&section.data).unwrap());
     }
 }
+
+#[test]
+fn authentic_position_link_owner_changes_preserve_complete_records() {
+    use rgpre::import::savegame::SaveActorOwners;
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping position-link replacement: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(&path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        let bindings: Vec<_> = objects.iter().map(binding).collect();
+        let owners = SaveActorOwners::bind(&objects, &bindings).unwrap();
+        let mut count = 0;
+        for original in &objects {
+            let Some(link) = original.position_link().unwrap() else {
+                let mut absent = original.clone();
+                assert!(
+                    absent
+                        .replace_position_link_owner(binding(original), None, &owners)
+                        .is_err()
+                );
+                assert_eq!(&absent, original);
+                continue;
+            };
+            let target = objects
+                .iter()
+                .find(|o| Some(o.object_id) != link.owner && o.object_id != original.object_id)
+                .unwrap()
+                .object_id;
+            let mut changed = original.clone();
+            changed
+                .replace_position_link_owner(binding(original), Some(target), &owners)
+                .unwrap();
+            assert_eq!(
+                changed.position_link().unwrap().unwrap().owner,
+                Some(target)
+            );
+            let packed = encode_save_objects(&[changed.clone()]).unwrap();
+            let mut decoded = parse_save_objects(&packed).unwrap().remove(0);
+            assert_eq!(decoded, changed);
+            decoded
+                .replace_position_link_owner(binding(original), None, &owners)
+                .unwrap();
+            assert_eq!(decoded.position_link().unwrap().unwrap().owner, None);
+            decoded
+                .replace_position_link_owner(binding(original), link.owner, &owners)
+                .unwrap();
+            assert_eq!(&decoded, original);
+            let mut expected = original.clone();
+            expected.opaque_60.as_mut().unwrap()[..4].copy_from_slice(&target.to_le_bytes());
+            assert_eq!(changed, expected, "unrelated record bytes changed");
+            for invalid in [Some(-1), Some(i32::MAX)] {
+                let before = changed.clone();
+                assert!(
+                    changed
+                        .replace_position_link_owner(binding(original), invalid, &owners)
+                        .is_err()
+                );
+                assert_eq!(changed, before);
+            }
+            let before = changed.clone();
+            let mut wrong = binding(original);
+            wrong.runtime_identifier ^= 1;
+            assert!(
+                changed
+                    .replace_position_link_owner(wrong, None, &owners)
+                    .is_err()
+            );
+            assert_eq!(changed, before);
+            changed.body[0x21..0x25].copy_from_slice(&0u32.to_le_bytes());
+            let malformed = changed.clone();
+            assert!(
+                changed
+                    .replace_position_link_owner(binding(original), None, &owners)
+                    .is_err()
+            );
+            assert_eq!(changed, malformed);
+            count += 1;
+        }
+        assert!(count > 0, "authentic position-link allocation required");
+        eprintln!(
+            "world{} changed position-link owner records={count}",
+            slot.game.metadata.world_id
+        );
+    }
+}
