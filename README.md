@@ -1,10 +1,22 @@
-# redguard-preservation
+<h1 align="center">redguard-preservation</h1>
 
-[![Crates.io](https://img.shields.io/crates/v/redguard-preservation.svg)](https://crates.io/crates/redguard-preservation) [![Documentation](https://docs.rs/redguard-preservation/badge.svg)](https://docs.rs/redguard-preservation)
+<p align="center">
+  Documentation and tools for preserving <em>The Elder Scrolls Adventures: Redguard</em> (1998).
+</p>
 
-Documentation and tools for preserving *The Elder Scrolls Adventures: Redguard* (1998), Bethesda's action-adventure game. The project reverse-engineers the game's file formats and engine, writes down what it finds, and provides software that reads and converts the game's assets.
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="https://michidk.github.io/redguard-preservation/">File formats</a> ·
+  <a href="#using-the-rust-library">Rust API</a> ·
+  <a href="#native-plugin-ffi">Native plugin</a>
+</p>
 
-<p align="center"><a href="#quick-start">Quick start</a> · <a href="https://michidk.github.io/redguard-preservation/">File formats</a> · <a href="#using-the-rust-library">Rust API</a> · <a href="#native-plugin-ffi">Native plugin</a></p>
+<p align="center">
+  <a href="https://crates.io/crates/redguard-preservation"><img src="https://img.shields.io/crates/v/redguard-preservation.svg" alt="Crates.io"></a>
+  <a href="https://docs.rs/redguard-preservation"><img src="https://docs.rs/redguard-preservation/badge.svg" alt="Documentation"></a>
+</p>
+
+The project reverse-engineers the file formats and engine of Bethesda's action-adventure game, writes down what it finds, and provides software that reads and converts the game's assets.
 
 ## What is in this repository
 
