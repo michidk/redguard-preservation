@@ -497,3 +497,74 @@ fn authentic_world1_world20_world30_changed_heading_change() {
         );
     }
 }
+
+fn motion_roundtrip(mut object: SaveObject) {
+    let original = object.clone();
+    let owner = binding(&object);
+    for value in [[i32::MIN, -1, i32::MAX], [0, 1, -1], [2049, -4097, 1234567]] {
+        object.replace_motion(owner, value).unwrap();
+        let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+            .unwrap()
+            .remove(0);
+        assert_eq!(decoded.actor_state().unwrap().controller.motion_q8, value);
+        object
+            .replace_motion(owner, original.actor_state().unwrap().controller.motion_q8)
+            .unwrap();
+        assert_eq!(object, original);
+    }
+    for wrong in [
+        SaveActorBinding {
+            object_id: owner.object_id.wrapping_add(1),
+            ..owner
+        },
+        SaveActorBinding {
+            runtime_identifier: owner.runtime_identifier.wrapping_add(1),
+            ..owner
+        },
+    ] {
+        assert!(object.replace_motion(wrong, [1, 2, 3]).is_err());
+        assert_eq!(object, original);
+    }
+    object.opaque_60 = if object.opaque_60.is_some() {
+        None
+    } else {
+        Some([0; 60])
+    };
+    let malformed = object.clone();
+    assert!(object.replace_motion(owner, [1, 2, 3]).is_err());
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn packed_motion_preserves_full_words_and_rejects_atomically() {
+    motion_roundtrip(synthetic());
+}
+
+#[test]
+fn authentic_world1_world20_world30_changed_motion() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping motion export: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(&path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        assert!(!objects.is_empty());
+        let count = objects.len();
+        for object in objects {
+            motion_roundtrip(object);
+        }
+        eprintln!("changed packed motion: {} owners={count}", path.display());
+    }
+}

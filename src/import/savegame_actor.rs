@@ -65,6 +65,8 @@ pub struct SaveActorController {
     /// Burning counter retained by dousing and consumed by the next lighting transition.
     pub extinguished_torch_timer: u8,
     pub held_item: u8,
+    /// Retained move.vx/vy/vz words. Their motion-dependent roles include
+    /// displacement, heading and speed; preserve them without deriving from pose.
     pub motion_q8: [i32; 3],
     pub ledge_position_q8: [i32; 3],
     pub hand_position_q8: [i32; 3],
@@ -179,6 +181,32 @@ impl SaveObject {
         }
         super::encode_save_objects(std::slice::from_ref(self))?;
         self.body[0x1a9..0x1ab].copy_from_slice(&value.to_le_bytes());
+        Ok(())
+    }
+
+    /// Replace the retained move.vx/vy/vz words without moving the actor.
+    /// Saved/runtime identity and full packed framing validate before mutation.
+    /// All signed bits, other controller fields, references and tails are retained.
+    /// The words are motion-dependent state, not a vector derived from pose.
+    /// This does not certify other controller state or a complete save slot.
+    pub fn replace_motion(&mut self, owner: SaveActorBinding, words: [i32; 3]) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: motion owner identity mismatch",
+                self.object_id
+            )));
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        for (bytes, value) in self.body[0x15c..0x168]
+            .as_chunks_mut::<4>()
+            .0
+            .iter_mut()
+            .zip(words)
+        {
+            bytes.copy_from_slice(&value.to_le_bytes());
+        }
         Ok(())
     }
 

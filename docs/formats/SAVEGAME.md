@@ -630,6 +630,12 @@ logical angles and model matrices. Replacing it preserves the stored word withou
 wrapping an angle or refreshing a model. See the
 [heading change property](../engine/SOUPPROPS.md#heading-change-property).
 
+The motion triple retains the complete signed `move.vx`, `move.vy` and
+`move.vz` words independently of pose and model state. Their interpretation
+depends on the active motion; packed replacement changes no motion selector,
+reference or tail and runs no movement service. See the
+[motion triple properties](../engine/SOUPPROPS.md#motion-triple-properties).
+
 ## Actor script continuation
 
 The actor body retains script data, entry, cursor and return references at
