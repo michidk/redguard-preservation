@@ -618,6 +618,8 @@ continuation.
 
 
 The receiver script-control byte retains the full mask, including unnamed bits.
+The independent rope-wait byte retains its full unsigned range separately from
+the last-rope reference. Replacing it does not advance the rope-grab countdown.
 `SaveObject::replace_script_control` changes only that byte after matching the
 saved object/runtime identity and validating packed framing. It does not alter
 script references, task fields, other controller values or conditional tails.

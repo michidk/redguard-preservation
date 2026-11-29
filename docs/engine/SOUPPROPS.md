@@ -580,6 +580,9 @@ rope grab check counts it down by the update's nominal ticks, and when the count
 names the last rope (`rope_id`); while it is nonzero the grab skips the rope that byte names. The late collision stage reads it
 as a recovery window (values within 3 of 24) and the fall clears it. The weapon routines leave it as it is.
 
+Full-object saves retain this byte independently of the last-rope reference. Replacing
+the saved cooldown does not run a countdown, attach a rope or update that reference.
+
 ## Heading change property
 
 `yangle_change` is a signed word the model refresh stores for an actor that is not attached to a rope: the Y angle minus the

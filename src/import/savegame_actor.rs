@@ -146,6 +146,24 @@ impl SaveObject {
         Ok(())
     }
 
+    /// Replace the independent receiver rope-grab cooldown byte without executing
+    /// its countdown or changing the last-rope reference. Identity and full packed
+    /// framing validate before mutation; every unrelated byte remains unchanged.
+    /// This does not certify other controller fields or a complete save slot.
+    pub fn replace_rope_wait(&mut self, owner: SaveActorBinding, value: u8) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: rope-wait owner identity mismatch",
+                self.object_id
+            )));
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        self.body[0x1b0] = value;
+        Ok(())
+    }
+
     /// Replace independent retained spatial histories and embedded model bits.
     /// The binding must identify this saved allocation. All other body fields,
     /// conditional tails and redundant trailing vectors remain byte-identical.
