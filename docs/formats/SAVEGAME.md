@@ -206,7 +206,9 @@ The unsigned two-byte field at `0x14` is the initialized runtime actor identity.
 Ordinary actor records bind to initialized actors by that identity; the special
 player record identities remain distinct. The signed word at `0x1D4` names the
 supporting actor's SMOB record identity, or minus one when no actor supports the
-object. The support record carries its own world position and orientation;
+object. Support replacement resolves the complete saved owner population before
+writing the identity, preserving every unrelated controller, reference and tail byte.
+A null reference is distinct from runtime actor identity zero. The support record carries its own world position and orientation;
 these are not offsets from the supported player. The 422-byte script state
 starts with a separate installed actor identity followed by two object identities.
 Its other fields include runtime bindings retained from the initialized owner.

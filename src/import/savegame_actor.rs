@@ -184,6 +184,34 @@ impl SaveObject {
         Ok(())
     }
 
+    /// Replace the supporting actor's saved identity in a bound population.
+    /// None writes the null identity; Some(-1), foreign identities, mismatched
+    /// receiver identity and malformed framing reject before any mutation.
+    /// Runtime pointers, actor poses and every unrelated record byte are unchanged.
+    /// This does not certify other references or a complete save slot.
+    pub fn replace_support(
+        &mut self,
+        owner: SaveActorBinding,
+        support: Option<i32>,
+        owners: &SaveActorOwners,
+    ) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: support owner identity mismatch",
+                self.object_id
+            )));
+        }
+        owners.receiver(owner.object_id)?;
+        if let Some(identity) = support {
+            owners.receiver(identity)?;
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        self.body[0x1d4..0x1d8].copy_from_slice(&support.unwrap_or(-1).to_le_bytes());
+        Ok(())
+    }
+
     /// Replace the retained move.vx/vy/vz words without moving the actor.
     /// Saved/runtime identity and full packed framing validate before mutation.
     /// All signed bits, other controller fields, references and tails are retained.

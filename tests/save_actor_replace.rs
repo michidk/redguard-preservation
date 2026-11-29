@@ -568,3 +568,73 @@ fn authentic_world1_world20_world30_changed_motion() {
         eprintln!("changed packed motion: {} owners={count}", path.display());
     }
 }
+
+fn support_roundtrip(objects: Vec<SaveObject>) {
+    use rgpre::import::savegame::SaveActorOwners;
+    let bindings: Vec<_> = objects.iter().map(binding).collect();
+    let owners = SaveActorOwners::bind(&objects, &bindings).unwrap();
+    for (index, original) in objects.iter().enumerate() {
+        let mut object = original.clone();
+        let owner = binding(original);
+        for target in [Some(objects[(index + 1) % objects.len()].object_id), None] {
+            object.replace_support(owner, target, &owners).unwrap();
+            let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+                .unwrap()
+                .remove(0);
+            assert_eq!(decoded.support_object_id(), target);
+            object
+                .replace_support(owner, original.support_object_id(), &owners)
+                .unwrap();
+            assert_eq!(&object, original);
+        }
+        for invalid in [Some(-1), Some(i32::MIN)] {
+            assert!(object.replace_support(owner, invalid, &owners).is_err());
+            assert_eq!(&object, original);
+        }
+        let wrong = SaveActorBinding {
+            runtime_identifier: owner.runtime_identifier.wrapping_add(1),
+            ..owner
+        };
+        assert!(object.replace_support(wrong, None, &owners).is_err());
+        assert_eq!(&object, original);
+        object.opaque_60 = if object.opaque_60.is_some() {
+            None
+        } else {
+            Some([0; 60])
+        };
+        let malformed = object.clone();
+        assert!(object.replace_support(owner, None, &owners).is_err());
+        assert_eq!(object, malformed);
+    }
+}
+
+#[test]
+fn packed_support_identity_replacement_is_atomic() {
+    let first = synthetic();
+    let mut second = first.clone();
+    second.object_id = 8;
+    support_roundtrip(vec![first, second]);
+}
+
+#[test]
+fn authentic_world1_world20_world30_changed_support_reference() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping support export: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        support_roundtrip(parse_save_objects(&section.data).unwrap());
+    }
+}
