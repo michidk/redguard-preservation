@@ -627,6 +627,14 @@ words of each task slot are retained without normalization, including empty
 and paused slots. Restoring a cursor without its task, authored-local and
 native invocation state does not restore the actor's continuation.
 
+`SaveObject::replace_execution` replaces these references, result bytes, Anchor
+and all six task slots for an explicitly matched saved actor/runtime identity.
+Ordinary actor Anchor and pause bytes are representable, including nonzero
+values. All unrelated body bytes and conditional tails remain unchanged.
+The operation validates packed framing before mutation; installed source,
+callback and authored-local compatibility remain world-binding obligations.
+It neither invokes callbacks nor advances timers.
+
 ## Authored script locals
 
 `SVRG` stores the current world's authored script-local storage as a flat array

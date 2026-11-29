@@ -165,3 +165,101 @@ fn authentic_world1_world20_world30_changed_packed_roundtrips() {
         );
     }
 }
+
+fn execution_roundtrip(mut object: SaveObject) {
+    let original = object.clone();
+    let owner = binding(&object);
+    let mut continuation = object.script_continuation();
+    continuation.result = continuation.result.wrapping_add(1);
+    continuation.saved_result ^= 0xff;
+    continuation.anchor = continuation.anchor.wrapping_add(3);
+    let mut tasks = object.task_slots();
+    for (index, task) in tasks.iter_mut().enumerate() {
+        task.status ^= 0x80;
+        task.pause = task.pause.wrapping_add(1);
+        task.timer = task.timer.wrapping_add(index as u16 + 17);
+        for (word, value) in task.variables.iter_mut().enumerate() {
+            *value ^= (index as u32 + 1) << (word * 8);
+        }
+    }
+    object
+        .replace_execution(owner, continuation, tasks)
+        .unwrap();
+    let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+        .unwrap()
+        .remove(0);
+    assert_eq!(decoded.script_continuation(), continuation);
+    assert_eq!(decoded.task_slots(), tasks);
+    assert_ne!(decoded, original);
+    object
+        .replace_execution(owner, original.script_continuation(), original.task_slots())
+        .unwrap();
+    assert_eq!(object, original, "unrelated packed state changed");
+    let before = object.clone();
+    for wrong in [
+        SaveActorBinding {
+            object_id: owner.object_id.wrapping_add(1),
+            ..owner
+        },
+        SaveActorBinding {
+            runtime_identifier: owner.runtime_identifier.wrapping_add(1),
+            ..owner
+        },
+    ] {
+        assert!(
+            object
+                .replace_execution(wrong, continuation, tasks)
+                .is_err()
+        );
+        assert_eq!(object, before);
+    }
+    object.opaque_60 = if object.opaque_60.is_some() {
+        None
+    } else {
+        Some([0; 60])
+    };
+    let malformed = object.clone();
+    assert!(
+        object
+            .replace_execution(owner, continuation, tasks)
+            .is_err()
+    );
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn packed_actor_execution_preserves_all_unrelated_bytes_and_rejects_identity_or_framing() {
+    execution_roundtrip(synthetic());
+}
+
+#[test]
+fn authentic_world1_world20_world30_changed_execution_roundtrips() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping packed actor execution: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(&path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        assert!(!objects.is_empty());
+        let count = objects.len();
+        for object in objects {
+            execution_roundtrip(object);
+        }
+        eprintln!(
+            "changed packed execution roundtrips: {} owners={count}",
+            path.display()
+        );
+    }
+}

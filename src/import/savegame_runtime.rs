@@ -413,6 +413,56 @@ pub struct SaveScriptContinuation {
 }
 
 impl SaveObject {
+    /// Replace an ordinary actor's retained continuation and all six task slots.
+    /// References are saved-world code offsets, not native pointers. Anchor,
+    /// pause, status and inactive invocation words retain all supplied bits.
+    /// Installed source/task compatibility must be validated by the caller.
+    /// Identity and packed framing are checked before any mutation. All other
+    /// fields, native-hook/local references and conditional tails are preserved.
+    pub fn replace_execution(
+        &mut self,
+        owner: super::SaveActorBinding,
+        continuation: SaveScriptContinuation,
+        tasks: [SaveTaskSlot; 6],
+    ) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(invalid(format!(
+                "actor {}: execution owner identity mismatch",
+                self.object_id
+            )));
+        }
+        encode_save_objects(std::slice::from_ref(self))?;
+        let mut body = self.body;
+        for (index, value) in [
+            continuation.data,
+            continuation.entry,
+            continuation.cursor,
+            continuation.return_to,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            body[0x260 + index * 4..0x264 + index * 4].copy_from_slice(&value.to_le_bytes());
+        }
+        body[0x270] = continuation.result;
+        body[0x271] = continuation.saved_result;
+        body[0x25b] = continuation.anchor;
+        for (index, task) in tasks.into_iter().enumerate() {
+            body[0x27f + index * 4..0x283 + index * 4]
+                .copy_from_slice(&task.callback.to_le_bytes());
+            body[0x2af + index] = task.status;
+            body[0x2b5 + index] = task.pause;
+            body[0x2bb + index * 2..0x2bd + index * 2].copy_from_slice(&task.timer.to_le_bytes());
+            for (base, value) in [0x297, 0x2c7, 0x2df, 0x2f7].into_iter().zip(task.variables) {
+                body[base + index * 4..base + index * 4 + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        self.body = body;
+        Ok(())
+    }
+
     /// Read the actor's script continuation without relocating code or executing it.
     /// Restore with matching task slots, invocation words and local variables.
     pub fn script_continuation(&self) -> SaveScriptContinuation {
