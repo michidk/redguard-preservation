@@ -128,6 +128,84 @@ pub struct SavePositionLink {
 }
 
 impl SaveObject {
+    /// Replace independent retained spatial histories and embedded model bits.
+    /// The binding must identify this saved allocation. All other body fields,
+    /// conditional tails and redundant trailing vectors remain byte-identical.
+    /// This does not validate world population ownership or certify a full slot.
+    ///
+    /// # Errors
+    /// Rejects mismatched identity, malformed conditional link storage,
+    /// contradictory stable-position views and nonfinite model components before
+    /// changing any byte. Finite model bits, including signed zero, are preserved.
+    pub fn replace_spatial_model(
+        &mut self,
+        owner: SaveActorBinding,
+        spatial: SaveActorSpatial,
+        model: SaveActorTransform,
+    ) -> Result<()> {
+        let invalid =
+            |field: &str| Error::Parse(format!("save game SMOB actor {}: {field}", self.object_id));
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(invalid("spatial/model owner identity mismatch"));
+        }
+        self.actor_state()?;
+        let stable = (spatial.stable_validity != 0).then_some(spatial.stored_stable_position_q8);
+        if spatial.stable_position_q8 != stable {
+            return Err(invalid(
+                "stable position contradicts validity or stored coordinates",
+            ));
+        }
+        if model
+            .translation()
+            .into_iter()
+            .any(|value| !value.is_finite())
+        {
+            return Err(invalid("model translation is nonfinite"));
+        }
+        if model
+            .matrix()
+            .into_iter()
+            .flatten()
+            .any(|value| !value.is_finite())
+        {
+            return Err(invalid("model matrix is nonfinite"));
+        }
+        let mut body = self.body;
+        for (offset, triple) in [
+            (0xcb, spatial.position_q8),
+            (0xd7, spatial.attached_position_q8),
+            (0xe3, spatial.previous_attached_position_q8),
+            (0xef, spatial.initial_position_q8),
+            (0xfb, spatial.previous_position_q8),
+            (0x108, spatial.stored_stable_position_q8),
+            (0x114, spatial.water_rollback_position_q8),
+            (0x120, spatial.angles),
+            (0x12c, spatial.attached_angles),
+            (0x138, spatial.previous_attached_angles),
+            (0x144, spatial.initial_angles),
+            (0x150, spatial.previous_angles),
+        ] {
+            for (axis, value) in triple.into_iter().enumerate() {
+                let start = offset + axis * 4;
+                body[start..start + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        body[0x107] = spatial.stable_validity;
+        for (offset, values) in [
+            (0x39, model.translation_bits.as_slice()),
+            (0x51, model.matrix_bits.as_flattened()),
+        ] {
+            for (index, value) in values.iter().enumerate() {
+                let start = offset + index * 4;
+                body[start..start + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        self.body = body;
+        Ok(())
+    }
+
     /// Read the optional position-link allocation without discarding detached caches.
     /// Presence is validated by the actor view; owner identities require population binding.
     pub fn position_link(&self) -> Result<Option<SavePositionLink>> {

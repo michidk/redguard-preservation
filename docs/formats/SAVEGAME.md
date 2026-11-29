@@ -232,6 +232,11 @@ Q8 coordinates divided by 256. The saved matrix must not be regenerated from
 the current angle triple. The redundant trailing vector blocks remain part of
 the lossless record.
 
+Spatial histories and the embedded model transform can be replaced independently
+of controller state, references, execution words and conditional tails. The stable
+position view must agree with the validity byte and stored coordinates. Replacing
+logical pose does not derive or refresh the retained model transform.
+
 The actor's property-backed controller state is retained with the body,
 including the movement counter, pending and accepted action words, motion and
 AI selectors, timers, hand/ledge vectors, collision marks and stable recovery

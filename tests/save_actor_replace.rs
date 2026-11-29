@@ -1,0 +1,167 @@
+use rgpre::import::savegame::{
+    SaveActorBinding, SaveObject, encode_save_objects, load_save_slot, parse_save_objects,
+};
+
+fn synthetic() -> SaveObject {
+    let mut bytes = vec![0; 4 + 9 + 783 + 48];
+    bytes[..4].copy_from_slice(&840u32.to_le_bytes());
+    bytes[4..8].copy_from_slice(&7i32.to_le_bytes());
+    for offset in [8, 12, 0x1d4, 0x23b] {
+        bytes[13 + offset..17 + offset].copy_from_slice(&(-1i32).to_le_bytes());
+    }
+    parse_save_objects(&bytes).unwrap().remove(0)
+}
+
+fn binding(object: &SaveObject) -> SaveActorBinding {
+    SaveActorBinding {
+        object_id: object.object_id,
+        runtime_identifier: object.runtime_identifier(),
+    }
+}
+
+fn changed_roundtrip(mut object: SaveObject) {
+    let original = object.clone();
+    let state = object.actor_state().unwrap();
+    let mut spatial = state.spatial;
+    spatial.position_q8 = [i32::MIN, 23, i32::MAX];
+    spatial.attached_position_q8 = [1, 2, 3];
+    spatial.previous_attached_position_q8 = [4, 5, 6];
+    spatial.initial_position_q8 = [7, 8, 9];
+    spatial.previous_position_q8 = [10, 11, 12];
+    spatial.water_rollback_position_q8 = [13, 14, 15];
+    spatial.stable_validity = 255;
+    spatial.stored_stable_position_q8 = [16, 17, 18];
+    spatial.stable_position_q8 = Some(spatial.stored_stable_position_q8);
+    spatial.angles = [-4097, 9999, 0];
+    spatial.attached_angles = [19, 20, 21];
+    spatial.previous_attached_angles = [22, 23, 24];
+    spatial.initial_angles = [25, 26, 27];
+    spatial.previous_angles = [28, 29, 30];
+    let mut model = state.model_transform;
+    model.translation_bits = [-0.0f32, 1.25, -19.5].map(f32::to_bits);
+    model.matrix_bits =
+        [[0.5f32, 0.25, -0.0], [1.0, 2.0, 3.0], [4.0, 5.0, 6.0]].map(|row| row.map(f32::to_bits));
+    let owner = binding(&object);
+    object.replace_spatial_model(owner, spatial, model).unwrap();
+    let encoded = encode_save_objects(&[object.clone()]).unwrap();
+    let decoded = parse_save_objects(&encoded).unwrap().remove(0);
+    let replaced = decoded.actor_state().unwrap();
+    assert_eq!(replaced.spatial, spatial);
+    assert_eq!(replaced.model_transform, model);
+    assert_eq!(replaced.controller, state.controller);
+    assert_eq!(replaced.references, state.references);
+    // Restoring only these fields must restore the entire retained record.
+    object
+        .replace_spatial_model(owner, state.spatial, state.model_transform)
+        .unwrap();
+    assert_eq!(object, original);
+}
+
+#[test]
+fn packed_changed_spatial_and_independent_model_roundtrip() {
+    changed_roundtrip(synthetic());
+}
+
+#[test]
+fn packed_replacement_rejects_owner_nonfinite_and_contradictory_state_atomically() {
+    let mut object = synthetic();
+    let original = object.clone();
+    let state = object.actor_state().unwrap();
+    let owner = binding(&object);
+    for wrong in [
+        SaveActorBinding {
+            object_id: 8,
+            ..owner
+        },
+        SaveActorBinding {
+            runtime_identifier: 1,
+            ..owner
+        },
+    ] {
+        assert!(
+            object
+                .replace_spatial_model(wrong, state.spatial, state.model_transform)
+                .unwrap_err()
+                .to_string()
+                .contains("actor 7")
+        );
+        assert_eq!(object, original);
+    }
+    for value in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        for matrix in [false, true] {
+            let mut model = state.model_transform;
+            if matrix {
+                model.matrix_bits[2][2] = value.to_bits();
+            } else {
+                model.translation_bits[2] = value.to_bits();
+            }
+            assert!(
+                object
+                    .replace_spatial_model(owner, state.spatial, model)
+                    .is_err()
+            );
+            assert_eq!(object, original);
+        }
+    }
+    for valid in [0, 1] {
+        let mut spatial = state.spatial;
+        spatial.stable_validity = valid;
+        spatial.stable_position_q8 = if valid == 0 { Some([0; 3]) } else { None };
+        assert!(
+            object
+                .replace_spatial_model(owner, spatial, state.model_transform)
+                .is_err()
+        );
+        assert_eq!(object, original);
+    }
+    let mut spatial = state.spatial;
+    spatial.stable_validity = 1;
+    spatial.stable_position_q8 = Some([1; 3]);
+    assert!(
+        object
+            .replace_spatial_model(owner, spatial, state.model_transform)
+            .is_err()
+    );
+    assert_eq!(object, original);
+    // Invalid conditional storage must reject before any write.
+    object.opaque_60 = Some([0; 60]);
+    let malformed = object.clone();
+    assert!(
+        object
+            .replace_spatial_model(owner, state.spatial, state.model_transform)
+            .is_err()
+    );
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn authentic_world1_world20_world30_changed_packed_roundtrips() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping packed actor replacement: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(&path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        assert!(!objects.is_empty(), "{}", path.display());
+        let count = objects.len();
+        for object in objects {
+            changed_roundtrip(object);
+        }
+        eprintln!(
+            "changed packed actor roundtrips: {} owners={count}",
+            path.display()
+        );
+    }
+}
