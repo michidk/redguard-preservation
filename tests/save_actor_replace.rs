@@ -263,3 +263,83 @@ fn authentic_world1_world20_world30_changed_execution_roundtrips() {
         );
     }
 }
+
+fn script_control_roundtrip(mut object: SaveObject) {
+    let original = object.clone();
+    let owner = binding(&object);
+    for value in [0, 1, 2, 4, 8, 16, 128, 255] {
+        object.replace_script_control(owner, value).unwrap();
+        let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+            .unwrap()
+            .remove(0);
+        assert_eq!(
+            decoded.actor_state().unwrap().controller.script_control,
+            value
+        );
+        object
+            .replace_script_control(
+                owner,
+                original.actor_state().unwrap().controller.script_control,
+            )
+            .unwrap();
+        assert_eq!(object, original);
+    }
+    for wrong in [
+        SaveActorBinding {
+            object_id: owner.object_id.wrapping_add(1),
+            ..owner
+        },
+        SaveActorBinding {
+            runtime_identifier: owner.runtime_identifier.wrapping_add(1),
+            ..owner
+        },
+    ] {
+        assert!(object.replace_script_control(wrong, 255).is_err());
+        assert_eq!(object, original);
+    }
+    object.opaque_60 = if object.opaque_60.is_some() {
+        None
+    } else {
+        Some([0; 60])
+    };
+    let malformed = object.clone();
+    assert!(object.replace_script_control(owner, 255).is_err());
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn packed_script_control_preserves_unnamed_masks_and_rejects_atomically() {
+    script_control_roundtrip(synthetic());
+}
+
+#[test]
+fn authentic_world1_world20_world30_changed_script_control() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping script-control export: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(&path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        assert!(!objects.is_empty());
+        let count = objects.len();
+        for object in objects {
+            script_control_roundtrip(object);
+        }
+        eprintln!(
+            "changed packed script-control: {} owners={count}",
+            path.display()
+        );
+    }
+}

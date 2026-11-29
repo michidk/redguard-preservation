@@ -617,6 +617,12 @@ allocations, script cursors and task slots are independent parts of a saved
 continuation.
 
 
+The receiver script-control byte retains the full mask, including unnamed bits.
+`SaveObject::replace_script_control` changes only that byte after matching the
+saved object/runtime identity and validating packed framing. It does not alter
+script references, task fields, other controller values or conditional tails.
+Its stage-suppression semantics are described in [SOUP](../engine/SOUP.md).
+
 ## Actor script continuation
 
 The actor body retains script data, entry, cursor and return references at

@@ -128,6 +128,24 @@ pub struct SavePositionLink {
 }
 
 impl SaveObject {
+    /// Replace the retained receiver script-control byte without normalizing masks.
+    /// Saved object/runtime identity and packed framing validate before mutation.
+    /// Every other byte remains unchanged. This does not bind installed script
+    /// ownership, certify the remaining controller state or admit a complete slot.
+    pub fn replace_script_control(&mut self, owner: SaveActorBinding, value: u8) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: script-control owner identity mismatch",
+                self.object_id
+            )));
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        self.body[0x1b] = value;
+        Ok(())
+    }
+
     /// Replace independent retained spatial histories and embedded model bits.
     /// The binding must identify this saved allocation. All other body fields,
     /// conditional tails and redundant trailing vectors remain byte-identical.
