@@ -121,3 +121,44 @@ impl From<&[u8; 37]> for SaveAnimationPlayback {
         }
     }
 }
+
+/// Current pending animation request, independently of the selected group.
+/// Minus one clears the request. The speed byte is retained even without one;
+/// it already includes the selected pending group's own speed byte.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SaveAnimationRequest {
+    pub next: i16,
+    pub next_speed: u8,
+}
+
+impl super::SaveObject {
+    /// Replace only the pending group and its retained speed byte.
+    /// Receiver identity, allocation presence and complete packed framing must
+    /// validate before mutation. Installed group membership belongs to the native
+    /// owner; this writer neither requests a group nor admits other playback state.
+    pub fn replace_animation_request(
+        &mut self,
+        owner: super::SaveActorBinding,
+        request: SaveAnimationRequest,
+    ) -> Result<()> {
+        let object_id = self.object_id;
+        let invalid = |reason| {
+            Error::Parse(format!(
+                "save game SMOB actor {object_id} animation request: {reason}"
+            ))
+        };
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(invalid("owner identity mismatch"));
+        }
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        let header = self
+            .animation_header
+            .as_mut()
+            .ok_or_else(|| invalid("playback allocation absent"))?;
+        header[2..4].copy_from_slice(&request.next.to_le_bytes());
+        header[4] = request.next_speed;
+        Ok(())
+    }
+}

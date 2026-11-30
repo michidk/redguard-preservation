@@ -976,3 +976,119 @@ fn authentic_complete_position_link_allocation_roundtrips() {
         );
     }
 }
+
+fn changed_animation_request_roundtrip(mut object: SaveObject) {
+    use rgpre::import::savegame::{SaveAnimationPlayback, SaveAnimationRequest};
+    let original = object.clone();
+    let owner = binding(&object);
+    for next in [-1, 0, 255, i16::MIN, i16::MAX] {
+        for next_speed in [0, 1, 255] {
+            object
+                .replace_animation_request(owner, SaveAnimationRequest { next, next_speed })
+                .unwrap();
+            let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+                .unwrap()
+                .remove(0);
+            let playback = SaveAnimationPlayback::from(decoded.animation_header.as_ref().unwrap());
+            assert_eq!((playback.next, playback.next_speed), (next, next_speed));
+            let mut unrelated = decoded;
+            unrelated.animation_header.as_mut().unwrap()[2..5]
+                .copy_from_slice(&original.animation_header.as_ref().unwrap()[2..5]);
+            assert_eq!(unrelated, original);
+        }
+    }
+    for wrong in [
+        SaveActorBinding {
+            object_id: owner.object_id.wrapping_add(1),
+            ..owner
+        },
+        SaveActorBinding {
+            runtime_identifier: owner.runtime_identifier.wrapping_add(1),
+            ..owner
+        },
+    ] {
+        let before = object.clone();
+        assert!(
+            object
+                .replace_animation_request(
+                    wrong,
+                    SaveAnimationRequest {
+                        next: 0,
+                        next_speed: 1
+                    }
+                )
+                .is_err()
+        );
+        assert_eq!(object, before);
+    }
+    object.animation_header = None;
+    let malformed = object.clone();
+    assert!(
+        object
+            .replace_animation_request(
+                owner,
+                SaveAnimationRequest {
+                    next: 0,
+                    next_speed: 1
+                }
+            )
+            .is_err()
+    );
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn animation_request_rejects_missing_allocation_without_mutation() {
+    use rgpre::import::savegame::SaveAnimationRequest;
+    let mut object = synthetic();
+    let before = object.clone();
+    let owner = binding(&object);
+    assert!(
+        object
+            .replace_animation_request(
+                owner,
+                SaveAnimationRequest {
+                    next: -1,
+                    next_speed: 255
+                }
+            )
+            .is_err()
+    );
+    assert_eq!(object, before);
+}
+
+#[test]
+fn authentic_changed_animation_requests_preserve_unrelated_world_records() {
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping animation requests: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let world30 = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("authentic world30 slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        world30.into(),
+    ] {
+        let slot = load_save_slot(path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|section| section.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        let mut count = 0;
+        for object in objects
+            .into_iter()
+            .filter(|object| object.animation_header.is_some())
+        {
+            changed_animation_request_roundtrip(object);
+            count += 1;
+        }
+        assert!(count > 0, "authentic world has no playback records");
+        eprintln!(
+            "world {} animation request owners {count}",
+            slot.game.metadata.world_id
+        );
+    }
+}

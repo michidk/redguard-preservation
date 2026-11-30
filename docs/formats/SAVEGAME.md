@@ -215,6 +215,17 @@ Its other fields include runtime bindings retained from the initialized owner.
 Uninterpreted fields and trailing extensions must remain intact during a
 lossless edit; they are not portable native pointers.
 
+### Pending animation request
+
+The optional animation header stores the pending group as a signed little-endian
+word at header offset two and its retained speed byte at offset four. Minus one
+means no pending group. The speed byte remains independent when the pending group
+is cleared. It contains the accepted group speed plus the request modifier with
+byte wrapping. Replacing this request does not advance playback or alter its
+selected group, pose, command cursor, sound handle or other retained fields.
+Installed group membership is a receiver binding requirement, separate from
+packed record framing. See [ordinary requests](../engine/animation.md#ordinary-requests-and-default-groups).
+
 ### Retained actor spatial and controller state
 
 Full object restoration copies the saved local, attached, previous and initial

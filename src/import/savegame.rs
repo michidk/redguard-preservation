@@ -11,7 +11,7 @@ pub use runtime::{
 
 #[path = "savegame_playback.rs"]
 mod playback;
-pub use playback::{SaveAnimationPlayback, SaveClock, parse_save_clock};
+pub use playback::{SaveAnimationPlayback, SaveAnimationRequest, SaveClock, parse_save_clock};
 
 #[path = "savegame_combat.rs"]
 mod combat;
