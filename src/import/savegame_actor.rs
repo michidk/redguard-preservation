@@ -246,6 +246,34 @@ impl SaveObject {
         Ok(())
     }
 
+    /// Replace the represented state of an existing position-link allocation.
+    /// Owner identities bind to the supplied saved population. Offset and both
+    /// cache histories are independent signed Q8 words; no position is refreshed.
+    /// Full framing and ownership validate before mutation. The remaining allocation
+    /// bytes and every unrelated record byte stay exact. Missing storage rejects:
+    /// this API neither creates an allocation nor synthesizes its unrepresented tail.
+    pub fn replace_position_link(
+        &mut self,
+        owner: SaveActorBinding,
+        state: SavePositionLink,
+        owners: &SaveActorOwners,
+    ) -> Result<()> {
+        let mut staged = self.clone();
+        staged.replace_position_link_owner(owner, state.owner, owners)?;
+        let allocation = staged.opaque_60.as_mut().unwrap();
+        for (bytes, value) in allocation[4..40].as_chunks_mut::<4>().0.iter_mut().zip(
+            state
+                .offset_q8
+                .into_iter()
+                .chain(state.position_q8)
+                .chain(state.previous_position_q8),
+        ) {
+            bytes.copy_from_slice(&value.to_le_bytes());
+        }
+        *self = staged;
+        Ok(())
+    }
+
     /// Replace the retained move.vx/vy/vz words without moving the actor.
     /// Saved/runtime identity and full packed framing validate before mutation.
     /// All signed bits, other controller fields, references and tails are retained.

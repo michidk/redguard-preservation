@@ -736,3 +736,116 @@ fn authentic_position_link_owner_changes_preserve_complete_records() {
         );
     }
 }
+
+#[test]
+fn authentic_position_link_state_changes_preserve_allocation_tails() {
+    use rgpre::import::savegame::SaveActorOwners;
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping position-link state: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let original = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        original.into(),
+    ] {
+        let slot = load_save_slot(path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        let initialized: Vec<_> = objects.iter().map(binding).collect();
+        let owners = SaveActorOwners::bind(&objects, &initialized).unwrap();
+        let mut count = 0;
+        for original in &objects {
+            let Some(retained) = original.position_link().unwrap() else {
+                continue;
+            };
+            let target = objects
+                .iter()
+                .find(|o| o.object_id != original.object_id)
+                .unwrap()
+                .object_id;
+            let mut state = retained;
+            state.owner = Some(target);
+            state.offset_q8 = [i32::MIN, 19, i32::MAX];
+            state.position_q8 = [31, -47, 59];
+            state.previous_position_q8 = [-61, 73, -89];
+            let mut changed = original.clone();
+            changed
+                .replace_position_link(binding(original), state, &owners)
+                .unwrap();
+            assert_eq!(changed.position_link().unwrap(), Some(state));
+            let mut expected = original.clone();
+            let allocation = expected.opaque_60.as_mut().unwrap();
+            for (bytes, value) in allocation[..40].as_chunks_mut::<4>().0.iter_mut().zip(
+                std::iter::once(target)
+                    .chain(state.offset_q8)
+                    .chain(state.position_q8)
+                    .chain(state.previous_position_q8),
+            ) {
+                bytes.copy_from_slice(&value.to_le_bytes());
+            }
+            assert_eq!(changed, expected, "unrelated complete-record bytes changed");
+            let packed = encode_save_objects(&[changed.clone()]).unwrap();
+            assert_eq!(parse_save_objects(&packed).unwrap(), [changed.clone()]);
+            state.owner = None;
+            changed
+                .replace_position_link(binding(original), state, &owners)
+                .unwrap();
+            assert_eq!(changed.position_link().unwrap(), Some(state));
+            assert_eq!(
+                &changed.opaque_60.as_ref().unwrap()[4..],
+                &expected.opaque_60.as_ref().unwrap()[4..]
+            );
+            for invalid in [Some(-1), Some(i32::MAX)] {
+                let mut bad = state;
+                bad.owner = invalid;
+                let before = changed.clone();
+                assert!(
+                    changed
+                        .replace_position_link(binding(original), bad, &owners)
+                        .is_err()
+                );
+                assert_eq!(changed, before);
+            }
+            let mut wrong = binding(original);
+            wrong.runtime_identifier ^= 1;
+            let before = changed.clone();
+            assert!(
+                changed
+                    .replace_position_link(wrong, state, &owners)
+                    .is_err()
+            );
+            assert_eq!(changed, before);
+            changed.body[0x21..0x25].copy_from_slice(&0u32.to_le_bytes());
+            let malformed = changed.clone();
+            assert!(
+                changed
+                    .replace_position_link(binding(original), state, &owners)
+                    .is_err()
+            );
+            assert_eq!(changed, malformed);
+            let mut absent = original.clone();
+            absent.body[0x21..0x25].copy_from_slice(&0u32.to_le_bytes());
+            absent.opaque_60 = None;
+            let before = absent.clone();
+            assert!(
+                absent
+                    .replace_position_link(binding(original), state, &owners)
+                    .is_err()
+            );
+            assert_eq!(absent, before, "missing storage synthesized");
+            count += 1;
+        }
+        assert!(count > 0, "authentic allocation required");
+        eprintln!(
+            "world{} changed position-link state records={count}",
+            slot.game.metadata.world_id
+        );
+    }
+}

@@ -259,7 +259,10 @@ even after its owner is cleared. Its signed owner word is followed by the Q8
 offset triple, cached position triple and previous cached position triple.
 Detachment clears only the owner. The allocation, stored offset, both caches and
 remaining allocation bytes are retained. An owner identity replacement does not
-refresh either cache or derive a new offset.
+refresh either cache or derive a new offset. The owner and three triples occupy
+the first forty bytes of the sixty-byte allocation. Replacing these represented
+values preserves the remaining twenty bytes. Detachment does not remove this
+allocation, and attaching an already allocated record does not require new storage.
 
 ### Selected and previous model frames
 
