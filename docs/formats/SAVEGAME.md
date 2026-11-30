@@ -854,3 +854,22 @@ The actor byte at body offset `0x237` is the runtime object-update exclusion.
 Zero admits ordinary updates; a nonzero byte suppresses the ordinary animation
 and main-script stages. The public controller view retains this raw byte in
 `active`; it is an exclusion flag rather than an inverted enable flag.
+
+### Complete position-link allocation
+
+The final twenty bytes of the sixty-byte allocation retain a separate native
+command context. They are not padding and do not alias any of the six task slots.
+Three little-endian invocation words occupy allocation offsets 40, 44 and 48.
+The fourth invocation word occupies offset 52: its low sixteen bits are the
+command word, followed by the phase byte and counter byte. The separate elapsed
+or point value occupies offset 56. Every stored bit is retained independently.
+
+Allocation initializes all sixty bytes to zero. Navigation can create this
+allocation without attaching an owner, clear its command context, load the
+context into shared native command state and save it back after a continuing
+point update. Clearing that context does not clear the owner, offset or position
+histories. Detachment retains the allocation and its command context. A complete
+allocation replacement therefore requires both current position-link values and
+the independent current command context; a prior allocation tail is not a
+substitute for that state. Removing serialized allocation storage is distinct
+from detaching its owner and requires lifecycle admission by the consumer.

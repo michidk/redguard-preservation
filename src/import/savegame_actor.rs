@@ -120,6 +120,22 @@ pub struct SaveActorState {
     pub references: SaveActorReferences,
 }
 
+/// Native command context retained independently in a position-link allocation.
+/// These four invocation words do not belong to any of the six actor task slots.
+/// The elapsed/point word is stored separately and all bits are significant.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SavePositionLinkCommand {
+    pub invocation_words: [u32; 4],
+    pub point_value: u32,
+}
+
+/// Complete optional position-link allocation, including its independent command context.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SavePositionLinkAllocation {
+    pub link: SavePositionLink,
+    pub command: SavePositionLinkCommand,
+}
+
 /// Retained position-link allocation, including caches after detachment.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SavePositionLink {
@@ -272,6 +288,68 @@ impl SaveObject {
         }
         *self = staged;
         Ok(())
+    }
+
+    /// Replace complete allocation storage using explicitly supplied current state.
+    /// `None` removes storage; it is not UnOffset, which retains the allocation.
+    /// Full old framing and receiver/target identities validate before staged mutation.
+    /// No allocation tail is inferred, initialized from a different record or reused.
+    /// Callers own lifecycle admission; this method only encodes represented state.
+    pub fn replace_position_link_allocation(
+        &mut self,
+        owner: SaveActorBinding,
+        state: Option<SavePositionLinkAllocation>,
+        owners: &SaveActorOwners,
+    ) -> Result<()> {
+        self.actor_state()?;
+        super::encode_save_objects(std::slice::from_ref(self))?;
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: position-link receiver identity mismatch",
+                self.object_id
+            )));
+        }
+        owners.receiver(owner.object_id)?;
+        let mut staged = self.clone();
+        staged.body[0x21..0x25].copy_from_slice(&u32::from(state.is_some()).to_le_bytes());
+        staged.opaque_60 = state.map(|_| [0; 60]);
+        if let Some(state) = state {
+            staged.replace_position_link(owner, state.link, owners)?;
+            for (bytes, word) in staged.opaque_60.as_mut().unwrap()[40..]
+                .as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .zip(
+                    state
+                        .command
+                        .invocation_words
+                        .into_iter()
+                        .chain(std::iter::once(state.command.point_value)),
+                )
+            {
+                bytes.copy_from_slice(&word.to_le_bytes());
+            }
+        }
+        super::encode_save_objects(std::slice::from_ref(&staged))?;
+        *self = staged;
+        Ok(())
+    }
+
+    /// Decode every field of the optional allocation, without binding actor identities.
+    pub fn position_link_allocation(&self) -> Result<Option<SavePositionLinkAllocation>> {
+        Ok(self.position_link()?.map(|link| {
+            let bytes = self.opaque_60.as_ref().unwrap();
+            let word = |offset| u32::from_le_bytes(bytes[offset..offset + 4].try_into().unwrap());
+            SavePositionLinkAllocation {
+                link,
+                command: SavePositionLinkCommand {
+                    invocation_words: std::array::from_fn(|index| word(40 + index * 4)),
+                    point_value: word(56),
+                },
+            }
+        }))
     }
 
     /// Replace the retained move.vx/vy/vz words without moving the actor.

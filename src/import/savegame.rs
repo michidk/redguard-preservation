@@ -31,7 +31,8 @@ pub use pose::{
 mod actor;
 pub use actor::{
     SaveActorBinding, SaveActorController, SaveActorOwners, SaveActorReferences, SaveActorSpatial,
-    SaveActorState, SaveActorTransform, SavePositionLink,
+    SaveActorState, SaveActorTransform, SavePositionLink, SavePositionLinkAllocation,
+    SavePositionLinkCommand,
 };
 
 #[path = "savegame_camera.rs"]

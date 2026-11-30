@@ -849,3 +849,130 @@ fn authentic_position_link_state_changes_preserve_allocation_tails() {
         );
     }
 }
+
+fn allocation_roundtrip(original: &SaveObject, owners: &rgpre::import::savegame::SaveActorOwners) {
+    use rgpre::import::savegame::{
+        SavePositionLink, SavePositionLinkAllocation, SavePositionLinkCommand,
+    };
+    let receiver = binding(original);
+    let state = SavePositionLinkAllocation {
+        link: SavePositionLink {
+            owner: Some(original.object_id),
+            offset_q8: [i32::MIN, 7, i32::MAX],
+            position_q8: [1, 2, 3],
+            previous_position_q8: [-4, -5, -6],
+        },
+        command: SavePositionLinkCommand {
+            invocation_words: [0x12345678, u32::MAX, 0x89abcdef, 0xff807fff],
+            point_value: 0xfedcba98,
+        },
+    };
+    let mut object = original.clone();
+    for current in [
+        Some(state),
+        None,
+        Some(state),
+        Some(SavePositionLinkAllocation {
+            link: SavePositionLink {
+                owner: None,
+                ..state.link
+            },
+            ..state
+        }),
+    ] {
+        object
+            .replace_position_link_allocation(receiver, current, owners)
+            .unwrap();
+        let decoded = parse_save_objects(&encode_save_objects(&[object.clone()]).unwrap())
+            .unwrap()
+            .remove(0);
+        assert_eq!(decoded.position_link_allocation().unwrap(), current);
+        let mut unrelated = decoded.clone();
+        unrelated.body[0x21..0x25].copy_from_slice(&original.body[0x21..0x25]);
+        unrelated.opaque_60 = original.opaque_60;
+        assert_eq!(&unrelated, original);
+    }
+    let prior = object.clone();
+    for wrong in [
+        SaveActorBinding {
+            object_id: receiver.object_id.wrapping_add(1),
+            ..receiver
+        },
+        SaveActorBinding {
+            runtime_identifier: receiver.runtime_identifier.wrapping_add(1),
+            ..receiver
+        },
+    ] {
+        assert!(
+            object
+                .replace_position_link_allocation(wrong, None, owners)
+                .is_err()
+        );
+        assert_eq!(object, prior);
+    }
+    let foreign = SavePositionLinkAllocation {
+        link: SavePositionLink {
+            owner: Some(i32::MIN),
+            ..state.link
+        },
+        ..state
+    };
+    assert!(
+        object
+            .replace_position_link_allocation(receiver, Some(foreign), owners)
+            .is_err()
+    );
+    assert_eq!(object, prior);
+    object.body[0x21..0x25].copy_from_slice(&2u32.to_le_bytes());
+    let malformed = object.clone();
+    assert!(
+        object
+            .replace_position_link_allocation(receiver, None, owners)
+            .is_err()
+    );
+    assert_eq!(object, malformed);
+}
+
+#[test]
+fn complete_position_link_allocation_transitions_are_atomic() {
+    use rgpre::import::savegame::SaveActorOwners;
+    let object = synthetic();
+    let owners = SaveActorOwners::bind(std::slice::from_ref(&object), &[binding(&object)]).unwrap();
+    allocation_roundtrip(&object, &owners);
+}
+
+#[test]
+fn authentic_complete_position_link_allocation_roundtrips() {
+    use rgpre::import::savegame::SaveActorOwners;
+    let Some(group) = std::env::var_os("REDGUARD_ORIGINAL_SAVE_DIR") else {
+        eprintln!("skipping complete position-link allocation: REDGUARD_ORIGINAL_SAVE_DIR unset");
+        return;
+    };
+    let world30 = std::env::var_os("CYRUS_ORIGINAL_SAVE").expect("world30 original slot required");
+    for path in [
+        std::path::PathBuf::from(&group).join("SAVEGAME.001"),
+        std::path::PathBuf::from(group).join("SAVEGAME.002"),
+        world30.into(),
+    ] {
+        let slot = load_save_slot(path).unwrap();
+        let section = slot
+            .game
+            .sections
+            .iter()
+            .find(|s| s.name == *b"SMOB")
+            .unwrap();
+        let objects = parse_save_objects(&section.data).unwrap();
+        let owners =
+            SaveActorOwners::bind(&objects, &objects.iter().map(binding).collect::<Vec<_>>())
+                .unwrap();
+        assert!(!objects.is_empty());
+        for object in &objects {
+            allocation_roundtrip(object, &owners);
+        }
+        eprintln!(
+            "complete allocation changed roundtrip: world{} owners={}",
+            slot.game.metadata.world_id,
+            objects.len()
+        );
+    }
+}
