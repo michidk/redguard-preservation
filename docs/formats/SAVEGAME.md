@@ -672,6 +672,32 @@ The operation validates packed framing before mutation; installed source,
 callback and authored-local compatibility remain world-binding obligations.
 It neither invokes callbacks nor advances timers.
 
+### Script reference domain
+
+The script base is the start of the world's [RGM](RGM.md) `RASC` payload.
+Saved script references and task callbacks are therefore `RASC` byte offsets:
+an actor's script data reference equals its `RAHD` `script_data_offset`, and
+its cursors and callbacks add their position within that script. Saving
+subtracts the base from each nonzero reference; loading adds the base of the
+newly loaded world.
+
+Loading does not compare these offsets with the installed scripts. It does not
+check that a data reference matches the actor's `RAHD` entry or that a callback
+addresses a dispatch operand. A save written with a different `RASC` layout,
+for example after an earlier script in the same map changed length, binds every
+later reference to other bytes. A resumed task then dispatches whatever function
+index lies at the stale address and decodes operands from unrelated bytecode.
+Native handlers receive arbitrary arguments and can fault, as
+[`sRotateToAxis`](../engine/SOUP.md#elapsed-axis-rotation) does with a
+duration of one.
+
+A save slot is therefore bound to the exact `RASC` layout of each world it
+contains. The Unofficial Redguard Patch 1.01 lengthens the `ISLAND` scripts
+`AVIK` by 54 bytes and `MARIAH` by 9 bytes, shifting every later script in that
+map. Island state saved with the patched `ISLAND.RGM`, in `SAVEGAME.SAV` or
+`ISLAND.TSG`, misbinds when loaded with the original file, and the reverse
+also holds.
+
 ## Authored script locals
 
 `SVRG` stores the current world's authored script-local storage as a flat array
