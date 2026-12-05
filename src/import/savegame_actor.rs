@@ -146,6 +146,105 @@ pub struct SavePositionLink {
 }
 
 impl SaveObject {
+    /// Replace the complete property-backed controller view of an ordinary actor.
+    ///
+    /// Saved/runtime identity and all conditional allocation framing validate
+    /// before mutation. Raw bytes, masks and signed words retain every bit;
+    /// this codec does not validate native motion or AI support. Spatial history,
+    /// model transforms, references, execution and optional tails are unchanged.
+    pub fn replace_controller(
+        &mut self,
+        owner: SaveActorBinding,
+        controller: SaveActorController,
+    ) -> Result<()> {
+        if owner.object_id != self.object_id
+            || owner.runtime_identifier != self.runtime_identifier()
+        {
+            return Err(Error::Parse(format!(
+                "save game SMOB actor {}: controller owner identity mismatch",
+                self.object_id
+            )));
+        }
+        super::encode_save_objects(std::slice::from_ref(self)).map_err(|error| {
+            Error::Parse(format!(
+                "save game SMOB actor {} controller framing: {error}",
+                self.object_id
+            ))
+        })?;
+        self.actor_state()?;
+        let mut body = self.body;
+        for (offset, value) in [
+            (0x1b, controller.script_control),
+            (0x1b0, controller.rope_wait),
+            (0x1b1, controller.sliding_state),
+            (0x1b2, controller.falling_state),
+            (0x1b3, controller.queued_motion),
+            (0x1b4, controller.living_state),
+            (0x1b5, controller.extra_time),
+            (0x1be, controller.action_time),
+            (0x1bf, controller.arms_time),
+            (0x1c0, controller.jump_time),
+            (0x1c1, controller.jump_height),
+            (0x1c6, controller.fall_timer),
+            (0x1cb, controller.last_direction),
+            (0x1cc, controller.movement_counter),
+            (0x1d1, controller.collision_age),
+            (0x1dc, controller.surface),
+            (0x1dd, controller.surface_time),
+            (0x1de, controller.ai_type),
+            (0x1df, controller.ai_mode),
+            (0x1e0, controller.ai_delay),
+            (0x1fd, controller.weapon_drawn),
+            (0x1fe, controller.torch_timer),
+            (0x1ff, controller.extinguished_torch_timer),
+            (0x200, controller.held_item),
+            (0x237, controller.active),
+            (0x238, controller.hidden),
+            (0x239, controller.dead),
+            (0x23a, controller.invisible),
+            (0x259, controller.message_index),
+            (0x25a, controller.broadcast_index),
+            (0x25b, controller.anchor),
+        ] {
+            body[offset] = value;
+        }
+        for (offset, value) in [
+            (0x1a9, controller.heading_change as u16),
+            (0x1d2, controller.overlap_identifier),
+            (0x1e1, controller.ai_variables[0] as u16),
+            (0x1e3, controller.ai_variables[1] as u16),
+            (0x219, controller.grip[0] as u16),
+            (0x21b, controller.grip[1] as u16),
+            (0x21d, controller.scabbard[0] as u16),
+            (0x21f, controller.scabbard[1] as u16),
+        ] {
+            body[offset..offset + 2].copy_from_slice(&value.to_le_bytes());
+        }
+        for (offset, value) in [
+            (0x1b6, controller.pending_action),
+            (0x1ba, controller.accepted_action),
+            (0x1c2, controller.fall_origin_q8 as u32),
+            (0x1c7, controller.accumulated_displacement_q8 as u32),
+            (0x1cd, controller.collision_response),
+            (0x1e5, controller.ai_length as u32),
+        ] {
+            body[offset..offset + 4].copy_from_slice(&value.to_le_bytes());
+        }
+        for (offset, triple) in [
+            (0x15c, controller.motion_q8),
+            (0x168, controller.ledge_position_q8),
+            (0x201, controller.hand_position_q8),
+            (0x20d, controller.hand_angles),
+        ] {
+            for (axis, value) in triple.into_iter().enumerate() {
+                let start = offset + axis * 4;
+                body[start..start + 4].copy_from_slice(&value.to_le_bytes());
+            }
+        }
+        self.body = body;
+        Ok(())
+    }
+
     /// Replace the retained receiver script-control byte without normalizing masks.
     /// Saved object/runtime identity and packed framing validate before mutation.
     /// Every other byte remains unchanged. This does not bind installed script

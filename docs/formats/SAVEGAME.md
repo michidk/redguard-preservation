@@ -260,6 +260,11 @@ Loading these values does not request an animation, enter a motion or
 invoke a native callback. Script writes can leave values outside the ordinary
 engine-produced ranges; semantic views preserve their stored widths.
 
+`SaveObject::replace_controller` replaces the complete controller view after
+validating saved/runtime identity and conditional allocation framing. It preserves
+raw masks and signed words without normalizing motion or AI values. Spatial
+history, model transforms, references, execution and optional tails remain unchanged.
+
 Parent, linked and supporting actors and the optional position-link owner use
 saved object identities. Minus one denotes no owner. A consumer binds these
 against its independently initialized actor allocations, preserving special
