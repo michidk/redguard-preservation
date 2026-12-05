@@ -73,6 +73,10 @@ fn roundtrip(mut object: SaveObject) {
     assert_eq!(actual.spatial, before.spatial);
     assert_eq!(actual.references, before.references);
     assert_eq!(actual.model_transform, before.model_transform);
+    let mut execution = original.script_continuation();
+    execution.anchor = changed().anchor;
+    assert_eq!(decoded.script_continuation(), execution);
+    assert_eq!(decoded.task_slots(), original.task_slots());
     object
         .replace_controller(binding, before.controller)
         .unwrap();

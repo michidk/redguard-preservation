@@ -262,8 +262,10 @@ engine-produced ranges; semantic views preserve their stored widths.
 
 `SaveObject::replace_controller` replaces the complete controller view after
 validating saved/runtime identity and conditional allocation framing. It preserves
-raw masks and signed words without normalizing motion or AI values. Spatial
-history, model transforms, references, execution and optional tails remain unchanged.
+raw masks and signed words without normalizing motion or AI values. The controller
+Anchor and script-continuation Anchor name the same stored byte; consumers combining
+independent views must reconcile that shared value. Spatial history, model transforms,
+references, other execution fields and optional tails remain unchanged.
 
 Parent, linked and supporting actors and the optional position-link owner use
 saved object identities. Minus one denotes no owner. A consumer binds these

@@ -150,8 +150,9 @@ impl SaveObject {
     ///
     /// Saved/runtime identity and all conditional allocation framing validate
     /// before mutation. Raw bytes, masks and signed words retain every bit;
-    /// this codec does not validate native motion or AI support. Spatial history,
-    /// model transforms, references, execution and optional tails are unchanged.
+    /// this codec does not validate native motion or AI support. The Anchor byte
+    /// is shared with `script_continuation().anchor`. Spatial history, model
+    /// transforms, references, other execution fields and optional tails are unchanged.
     pub fn replace_controller(
         &mut self,
         owner: SaveActorBinding,
