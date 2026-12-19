@@ -202,6 +202,14 @@ Position occupies three signed little-endian 24.8 words at body offsets
 little-endian words at `0x120`, `0x124`, and `0x128`: pitch, heading and roll.
 Angles wrap modulo 2048; heading is the middle word. The saved object references at offsets zero, four,
 eight, twelve, and `0x1D4` are object identities.
+A record with object identity zero is an object a script created after load.
+The loader allocates a fresh object without attached records and reads the body
+into it. It then clears the references at offsets zero and four and the runtime
+identity, while the references at eight and twelve resolve as for any record.
+For a created object, the reference at offset eight is its parent, the object
+that created it. When the private variable array is present, it holds the
+object's script locals, and the authored-local offset is unused.
+
 The unsigned two-byte field at `0x14` is the initialized runtime actor identity.
 Ordinary actor records bind to initialized actors by that identity; the special
 player record identities remain distinct. The signed word at `0x1D4` names the
