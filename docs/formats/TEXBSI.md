@@ -136,6 +136,10 @@ for each pixel byte:
 
 Palette values are raw 8-bit RGB (0–255). No gamma correction needed.
 
+A world's [`FLAT` record](RGM.md#flat) can replace index 0 as an image's
+transparent colour with the colour of its first stored texel; see
+[model texture transparency](../engine/model-lighting.md#texture-transparency).
+
 ## Palette Selection
 
 When decoding pixel data, palette lookup order is:
