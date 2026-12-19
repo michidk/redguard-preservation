@@ -326,7 +326,7 @@ little-endian.
 |---|---|---|---|---|
 | `0` | 4 | `u32` | count | Number of global flags. |
 | `4` | `4 × count` | `[i32; count]` | values | Current global flag values. |
-| `4 + 4 × count` | count | `[u8; count]` | states | Native flag kind and latch state. |
+| `4 + 4 × count` | count | `[u8; count]` | states | Runtime flag kind in bits 0–2, latch in bit 4 (`0x10`); other bits are zero. |
 
 ## General state and clock
 
@@ -612,8 +612,9 @@ rules. These save records can replace limits as well as owned counts.
   [LOGBOOK.TXT — journal content, when present]
 ```
 
-The main save identifies the current world. The accompanying `.TSG` files
-retain state for other worlds. `LOGBOOK.TXT` contains game journal content;
+The main save identifies the current world and holds its state. The
+accompanying `.TSG` files retain state for other worlds; a `.TSG` for the
+current world can also be present, and the main save supersedes it. `LOGBOOK.TXT` contains game journal content;
 it is separate from the historical TXT tool reports described in
 [Bundled support resources](BUNDLED-RESOURCES.md).
 
