@@ -258,7 +258,9 @@ pub unsafe extern "C" fn rg_convert_rgm_from_path(
             build_path_texture_cache(&assets_dir, &file_path, FileType::Rgm);
 
         run_on_large_stack(move || {
-            let (_, positioned_models, lights) = rgm::parse_rgm_with_models(&rgm_bytes, &registry)?;
+            let (rgm_file, positioned_models, lights) =
+                rgm::parse_rgm_with_models(&rgm_bytes, &registry)?;
+            texture_cache.apply_flat_chroma_keys(rgm_file.flat_records());
             let (root, buffer) = convert_positioned_models_to_gltf(
                 &positioned_models,
                 &lights,
@@ -302,17 +304,18 @@ pub unsafe extern "C" fn rg_convert_wld_from_path(
             None
         };
 
-        let positioned_models = if let Some(rgm_path) = companion_rgm {
+        let (flat_records, positioned_models) = if let Some(rgm_path) = companion_rgm {
             let registry = registry::scan_dir(&assets_dir)?;
             let rgm_bytes = std::fs::read(rgm_path)?;
-            let (_, models, _) = rgm::parse_rgm_with_models(&rgm_bytes, &registry)?;
-            models
+            let (rgm_file, models, _) = rgm::parse_rgm_with_models(&rgm_bytes, &registry)?;
+            (rgm_file.flat_records().copied().collect(), models)
         } else {
-            Vec::new()
+            (Vec::new(), Vec::new())
         };
 
         let (palette, mut texture_cache) =
             build_path_texture_cache(&assets_dir, &file_path, FileType::Wld);
+        texture_cache.apply_flat_chroma_keys(&flat_records);
 
         run_on_large_stack(move || {
             let (root, buffer) = convert_wld_scene_to_gltf(

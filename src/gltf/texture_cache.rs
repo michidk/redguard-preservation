@@ -1,6 +1,7 @@
 use crate::import::{
     bsi::{self, BsiFile, BsiImage},
     palette::Palette,
+    rgm::FlatTextureAttributes,
 };
 use log::warn;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -27,6 +28,7 @@ pub struct TextureCache {
     texbsi_paths: HashMap<u16, PathBuf>,
     software: bool,
     opaque_images: HashSet<(u16, u16)>,
+    first_texel_keyed: HashSet<(u16, u16)>,
     missing_texture_requests: BTreeMap<(u16, u8), String>,
     remapped_texture_requests: HashSet<(u16, u16)>,
 }
@@ -85,6 +87,7 @@ impl TextureCache {
             texbsi_paths,
             software,
             opaque_images: HashSet::new(),
+            first_texel_keyed: HashSet::new(),
             missing_texture_requests: BTreeMap::new(),
             remapped_texture_requests: HashSet::new(),
         }
@@ -120,6 +123,7 @@ impl TextureCache {
             texbsi_paths,
             software: false,
             opaque_images: HashSet::new(),
+            first_texel_keyed: HashSet::new(),
             missing_texture_requests: BTreeMap::new(),
             remapped_texture_requests: HashSet::new(),
         }
@@ -136,6 +140,7 @@ impl TextureCache {
             texbsi_paths: HashMap::new(),
             software: true,
             opaque_images: HashSet::new(),
+            first_texel_keyed: HashSet::new(),
             missing_texture_requests: BTreeMap::new(),
             remapped_texture_requests: HashSet::new(),
         };
@@ -312,6 +317,37 @@ impl TextureCache {
         index
     }
 
+    /// Applies a scene's RGM `FLAT` chroma keys for Glide textures. An image whose first
+    /// matching record sets flag bit 1 (`0x02`) is keyed by the palette colour of its first
+    /// stored texel instead of palette entry zero, so texels of that colour decode transparent
+    /// and the exported `chroma_key_rgb` names that colour. Scene exports call this; a cache
+    /// without `FLAT` records keys palette entry zero only.
+    /// See `docs/engine/model-lighting.md#texture-transparency`.
+    pub fn apply_flat_chroma_keys<'a>(
+        &mut self,
+        records: impl IntoIterator<Item = &'a FlatTextureAttributes>,
+    ) {
+        if self.software {
+            return;
+        }
+        let mut seen = HashSet::new();
+        self.first_texel_keyed = records
+            .into_iter()
+            .filter(|record| seen.insert((record.archive_id, record.image_id)))
+            .filter(|record| record.flags & 0x02 != 0)
+            .map(|record| (record.archive_id, u16::from(record.image_id)))
+            .collect();
+    }
+
+    fn first_texel_key(&self, texture_id: u16, image: &BsiImage) -> Option<[u8; 3]> {
+        self.first_texel_keyed
+            .contains(&(texture_id, image.image_index))
+            .then(|| {
+                let index = image.pixel_data.first().copied().unwrap_or(0);
+                image.palette_rgb(index, self.palette.as_ref())
+            })
+    }
+
     fn decode_cached_frame(
         &self,
         texture_id: u16,
@@ -322,6 +358,13 @@ impl TextureCache {
             image.decode_frame_rgba(frame, self.palette.as_ref())?,
             image.width,
         );
+        if let Some(key) = self.first_texel_key(texture_id, image) {
+            for pixel in rgba.as_chunks_mut::<4>().0 {
+                if pixel[..3] == key {
+                    pixel[3] = 0;
+                }
+            }
+        }
         if self
             .opaque_images
             .contains(&(texture_id, image.image_index))
@@ -354,7 +397,11 @@ impl TextureCache {
         image_id: u8,
     ) -> Option<[u8; 3]> {
         let index = self.image_index(texture_id, image_id)?;
-        Some(self.bsi_files.get(&texture_id)?.images[index].palette_rgb(0, self.palette.as_ref()))
+        let image = &self.bsi_files.get(&texture_id)?.images[index];
+        Some(
+            self.first_texel_key(texture_id, image)
+                .unwrap_or_else(|| image.palette_rgb(0, self.palette.as_ref())),
+        )
     }
 
     pub fn get_image_rgba(&mut self, texture_id: u16, image_id: u8) -> Option<(Vec<u8>, u16, u16)> {
@@ -449,22 +496,25 @@ impl TextureCache {
         }
         let frames = (1..usize::from(image.frame_count))
             .map(|frame| {
-                let rgba = if terrain {
-                    self.terrain_frame_rgba(image, frame)?
+                if terrain {
+                    self.terrain_frame_rgba(image, frame)
                 } else {
-                    flip_rows_vertical(
-                        image.decode_frame_rgba(frame, self.palette.as_ref())?,
-                        image.width,
-                    )
-                };
-                encode_rgba_png(image.width.into(), image.height.into(), &rgba, compress)
+                    self.decode_cached_frame(texture_id, image, frame)
+                }
             })
+            .collect::<Option<Vec<_>>>()?;
+        let has_alpha = frames
+            .iter()
+            .any(|rgba| rgba.as_chunks::<4>().0.iter().any(|pixel| pixel[3] == 0));
+        let frames = frames
+            .iter()
+            .map(|rgba| encode_rgba_png(image.width.into(), image.height.into(), rgba, compress))
             .collect::<Option<Vec<_>>>()?;
         Some(AnimatedTexture {
             name: image.name.clone(),
             delay_ms: image.anim_delay,
             frames,
-            has_alpha: !terrain && image.extra_frames.iter().any(|pixels| pixels.contains(&0)),
+            has_alpha,
         })
     }
 

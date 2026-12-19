@@ -287,6 +287,9 @@ fn handle_rgm_convert(args: &RgmArgs) -> Result<()> {
         &registry,
         preferred_rob_stem,
     )?;
+    if let Some(cache) = texture_cache.as_mut() {
+        cache.apply_flat_chroma_keys(rgm_file.flat_records());
+    }
 
     if positioned_models.is_empty() && lights.is_empty() {
         bail!("No positioned models or lights found to convert.");

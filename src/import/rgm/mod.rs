@@ -238,10 +238,9 @@ impl FlatTextureAttributes {
 }
 
 impl RgmFile {
-    /// First authored override matching a packed archive/image reference.
+    /// Authored `FLAT` records in file order.
     /// Raw malformed FLAT sections remain in `sections` and supply no records.
-    #[must_use]
-    pub fn flat_texture_attributes(&self, texture: u16) -> Option<&FlatTextureAttributes> {
+    pub fn flat_records(&self) -> impl Iterator<Item = &FlatTextureAttributes> {
         self.sections
             .iter()
             .filter_map(|section| match section {
@@ -249,9 +248,14 @@ impl RgmFile {
                 _ => None,
             })
             .flatten()
-            .find(|record| {
-                record.archive_id == texture >> 7 && u16::from(record.image_id) == texture & 127
-            })
+    }
+
+    /// First authored override matching a packed archive/image reference.
+    #[must_use]
+    pub fn flat_texture_attributes(&self, texture: u16) -> Option<&FlatTextureAttributes> {
+        self.flat_records().find(|record| {
+            record.archive_id == texture >> 7 && u16::from(record.image_id) == texture & 127
+        })
     }
 }
 

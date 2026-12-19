@@ -76,6 +76,9 @@ fn handle_wld_glb_convert(args: &WldArgs, output_path: &Path) -> Result<()> {
             preferred_rob_stem,
         )
         .map_err(|e| color_eyre::eyre::eyre!("{e}"))?;
+        if let Some(cache) = texture_cache.as_mut() {
+            cache.apply_flat_chroma_keys(rgm_parsed.flat_records());
+        }
         info!(
             "Loaded {} positioned models from companion scene '{}'",
             models.len(),
