@@ -483,7 +483,7 @@ impl<'a> GltfBuilder<'a> {
                     }),
                 );
             }
-            if let Some(key) = self
+            if let Some((index, key)) = self
                 .texture_cache
                 .as_deref_mut()
                 .and_then(|cache| cache.get_image_chroma_key(texture_id, image_id))
@@ -491,7 +491,7 @@ impl<'a> GltfBuilder<'a> {
                 extras.insert(
                     "rgpre_texture".into(),
                     serde_json::json!({
-                        "version": 1, "chroma_key_rgb": key
+                        "version": 1, "chroma_key_index": index, "chroma_key_rgb": key
                     }),
                 );
             }

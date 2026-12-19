@@ -262,12 +262,13 @@ duplicate relevant keys.
 ### Model rendering metadata
 
 Textured GLTF materials retain their chroma-key RGB in
-`rgpre_texture` extras with `version: 1` and `chroma_key_rgb: [r, g, b]`.
+`rgpre_texture` extras with `version: 1`, `chroma_key_index` (the keyed palette
+entry) and `chroma_key_rgb: [r, g, b]`.
 Embedded PNGs preserve those RGB bytes at alpha-zero texels. The alpha marker
 supports generic viewers; engine renderers use the RGB key after filtering.
 RGM and WLD scene exports apply the scene's [`FLAT` chroma keys](docs/engine/model-lighting.md#texture-transparency):
-a flagged image's key and alpha-zero texels use the colour of its first stored
-texel instead of palette entry zero. Library callers building their own
+a flagged image's key and alpha-zero texels use the palette entry of its first
+stored texel instead of palette entry zero. Library callers building their own
 `TextureCache` for a scene call `apply_flat_chroma_keys(rgm.flat_records())`.
 Per-texture decoding, including the native plugin's texture calls, keys
 palette entry zero only.

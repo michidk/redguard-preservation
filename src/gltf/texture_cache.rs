@@ -320,7 +320,7 @@ impl TextureCache {
     /// Applies a scene's RGM `FLAT` chroma keys for Glide textures. An image whose first
     /// matching record sets flag bit 1 (`0x02`) is keyed by the palette colour of its first
     /// stored texel instead of palette entry zero, so texels of that colour decode transparent
-    /// and the exported `chroma_key_rgb` names that colour. Scene exports call this; a cache
+    /// and the exported `chroma_key_index`/`chroma_key_rgb` name that entry. Scene exports call this; a cache
     /// without `FLAT` records keys palette entry zero only.
     /// See `docs/engine/model-lighting.md#texture-transparency`.
     pub fn apply_flat_chroma_keys<'a>(
@@ -339,13 +339,16 @@ impl TextureCache {
             .collect();
     }
 
-    fn first_texel_key(&self, texture_id: u16, image: &BsiImage) -> Option<[u8; 3]> {
-        self.first_texel_keyed
+    /// Palette index of an image's chroma key: its first stored texel when `FLAT` keys it.
+    fn chroma_key_index(&self, texture_id: u16, image: &BsiImage) -> u8 {
+        if self
+            .first_texel_keyed
             .contains(&(texture_id, image.image_index))
-            .then(|| {
-                let index = image.pixel_data.first().copied().unwrap_or(0);
-                image.palette_rgb(index, self.palette.as_ref())
-            })
+        {
+            image.pixel_data.first().copied().unwrap_or(0)
+        } else {
+            0
+        }
     }
 
     fn decode_cached_frame(
@@ -358,7 +361,9 @@ impl TextureCache {
             image.decode_frame_rgba(frame, self.palette.as_ref())?,
             image.width,
         );
-        if let Some(key) = self.first_texel_key(texture_id, image) {
+        let key_index = self.chroma_key_index(texture_id, image);
+        if key_index != 0 {
+            let key = image.palette_rgb(key_index, self.palette.as_ref());
             for pixel in rgba.as_chunks_mut::<4>().0 {
                 if pixel[..3] == key {
                     pixel[3] = 0;
@@ -395,13 +400,14 @@ impl TextureCache {
         &mut self,
         texture_id: u16,
         image_id: u8,
-    ) -> Option<[u8; 3]> {
+    ) -> Option<(u8, [u8; 3])> {
         let index = self.image_index(texture_id, image_id)?;
         let image = &self.bsi_files.get(&texture_id)?.images[index];
-        Some(
-            self.first_texel_key(texture_id, image)
-                .unwrap_or_else(|| image.palette_rgb(0, self.palette.as_ref())),
-        )
+        let key_index = self.chroma_key_index(texture_id, image);
+        Some((
+            key_index,
+            image.palette_rgb(key_index, self.palette.as_ref()),
+        ))
     }
 
     pub fn get_image_rgba(&mut self, texture_id: u16, image_id: u8) -> Option<(Vec<u8>, u16, u16)> {

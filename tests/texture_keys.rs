@@ -74,7 +74,7 @@ fn texture_export_preserves_palette_zero_rgb_and_key_with_external_palette_prece
             serde_json::from_str(material.extras.as_ref().unwrap().get()).unwrap();
         assert_eq!(
             extra["rgpre_texture"],
-            serde_json::json!({"version":1,"chroma_key_rgb":&expected[..3]})
+            serde_json::json!({"version":1,"chroma_key_index":0,"chroma_key_rgb":&expected[..3]})
         );
         let view = &document.buffer_views[document.images[0].buffer_view.unwrap().value()];
         let offset = view.byte_offset.unwrap_or_default().0 as usize;
@@ -165,7 +165,7 @@ fn flat_flag_bit_one_keys_the_first_stored_texel_colour() {
     let extra: serde_json::Value =
         serde_json::from_str(document.materials[0].extras.as_ref().unwrap().get()).unwrap();
     assert_eq!(
-        extra["rgpre_texture"]["chroma_key_rgb"],
-        serde_json::json!([12, 56, 0])
+        extra["rgpre_texture"],
+        serde_json::json!({"version": 1, "chroma_key_index": 5, "chroma_key_rgb": [12, 56, 0]})
     );
 }
