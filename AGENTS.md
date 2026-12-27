@@ -174,6 +174,7 @@ All under `Assets/Scripts/RGFileImport/RGGFXImport/` (or `RGMData/` for script-r
 - Link to published docs where applicable (e.g. `https://michidk.github.io/redguard-preservation/formats/WLD.html#height-lookup-table`)
 - Decompilation details (function addresses, binary offsets) are fine in RGUnity PR descriptions — the "no decomp references" rule applies only to `docs/` in *this* repo.
 - Keep PRs focused: one logical fix per PR.
+- Keep binary-format parsing in this Rust crate. RGUnity files under `Assets/Scripts/FFI/` may deserialize documented, versioned FFI structs, but must not add `MemoryReader`, `BinaryReader`, manual byte-offset parsing, or duplicate format decoders. Extend the typed native ABI here instead.
 
 ## External references
 

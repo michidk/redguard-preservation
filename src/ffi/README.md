@@ -188,6 +188,9 @@ When you add or change anything in [`mod.rs`](mod.rs), [`scene.rs`](scene.rs), o
 - **New or changed `#[repr(C)]` / `#[repr(C, packed)]` struct** → mirror the field layout, update or add the `/* N bytes */` size comment, and slot it under the matching section.
 - **Removed or renamed FFI symbol** → remove or rename it in `rgpre.h` too.
 - **Argument added / removed / reordered on an existing function** → update the prototype.
+- **New consumer data requirement** → parse it in Rust and expose a versioned,
+  typed payload. Do not recreate binary-format parsing with `MemoryReader`,
+  `BinaryReader`, or manual byte offsets in the consumer's FFI layer.
 
 For a quick reference dump of what `cbindgen` would expose today, run:
 
