@@ -586,11 +586,11 @@ fn parse_wdnm_maps(data: &[u8]) -> Vec<serde_json::Value> {
             }
 
             if let Ok(node_len) = usize::try_from(node_length)
-                && node_len >= 0x0C
-                && node_start + node_len <= data.len()
-                && node_start + node_len > cursor
+                && node_len >= 8
+                && node_start + 4 + node_len <= data.len()
+                && node_start + 4 + node_len > cursor
             {
-                cursor = node_start + node_len;
+                cursor = node_start + 4 + node_len;
             }
 
             nodes.push(serde_json::json!({
@@ -604,11 +604,11 @@ fn parse_wdnm_maps(data: &[u8]) -> Vec<serde_json::Value> {
             }));
         }
 
-        if map_length >= 0x1C
-            && map_start + map_length <= data.len()
-            && map_start + map_length > cursor
+        if map_length >= 0x18
+            && map_start + 4 + map_length <= data.len()
+            && map_start + 4 + map_length > cursor
         {
-            cursor = map_start + map_length;
+            cursor = map_start + 4 + map_length;
         }
 
         maps.push(serde_json::json!({

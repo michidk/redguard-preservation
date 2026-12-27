@@ -93,6 +93,29 @@ for i in 0..light_count:
     read RgplLight
 ```
 
+Reading an RGRM buffer returned by `rg_get_world_rgm_runtime`:
+
+```
+read RgrmHeader
+read walk_map_count × RgrmWalkMap
+read walk_node_count × RgrmWalkNode
+read route_count × RgrmRoute
+read ravc_count × RgrmRavc
+read mpsz_count × RgrmMpsz
+read raex_count × RgrmRaex
+read local_light_count × RgrmLocalLight
+read rope_count × RgrmRope
+read flat_count × RgrmFlat
+read rafs_count × RgrmRafs
+```
+
+The RGRM buffer retains original engine coordinate units and signed light
+strengths. Walk maps reference contiguous node ranges, and walk nodes reference
+contiguous route ranges. It provides typed access to navigation, collision and
+combat bounds, actor extra data, authored local lights, rope definitions, flat
+objects, and the vestigial RAFS table without requiring consumers to duplicate
+binary RGM parsers.
+
 ## GLB Export
 
 Converts 3D/3DC, ROB, RGM, and WLD files to in-memory GLB. `assets_dir` should be the game root containing `3dart/`, `fxart/`, `maps/`, and `WORLD.INI`. WLD conversion auto-discovers the companion RGM file.
@@ -103,7 +126,7 @@ Use `rg_world_count` to enumerate available worlds, then `rg_open_world(assets_d
 
 `rg_get_world_descriptor` returns a fixed-size `RgWorldDescriptor` struct containing the world id, whether a WLD exists, the terrain TEXBSI id when available, and the raw `WORLD.INI` paths for the RGM, WLD, and palette entries.
 
-After opening a handle, Unity can request terrain (`rg_get_world_terrain`), placements (`rg_get_world_placements`), RGM section payloads (`rg_rgm_section_count_world`, `rg_get_rgm_section_world`), and decoded TEXBSI textures (`rg_decode_texture_world`, `rg_decode_texture_all_frames_world`) without passing palette names or re-parsing `WORLD.INI`.
+After opening a handle, Unity can request terrain (`rg_get_world_terrain`), placements (`rg_get_world_placements`), typed RGM runtime data (`rg_get_world_rgm_runtime`), raw RGM section payloads (`rg_rgm_section_count_world`, `rg_get_rgm_section_world`), and decoded TEXBSI textures (`rg_decode_texture_world`, `rg_decode_texture_all_frames_world`) without passing palette names or re-parsing `WORLD.INI`.
 
 Release the handle with `rg_close_world` when finished.
 

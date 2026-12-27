@@ -5,6 +5,7 @@
 //! handling.
 
 mod buffer;
+mod rgm_runtime;
 pub mod scene;
 pub mod types;
 pub mod world;
@@ -333,6 +334,7 @@ pub unsafe extern "C" fn rg_convert_wld_from_path(
     into_ffi_result(result)
 }
 
+use self::rgm_runtime::serialize_rgm_runtime;
 use self::scene::{scan_rgm_sections, serialize_rgm_placements, serialize_terrain_primitives};
 use self::types::RgWorldDescriptor;
 use self::world::WorldHandle;
@@ -534,6 +536,22 @@ pub unsafe extern "C" fn rg_get_world_placements(world: *mut WorldHandle) -> *mu
                 let (placements, lights) = rgm::extract_rgm_placements(rgm_bytes)?;
                 serialize_rgm_placements(&placements, &lights)
             })
+        })
+    };
+
+    into_ffi_result(result)
+}
+
+/// # Safety
+///
+/// `world` must be a valid pointer returned by `rg_open_world`.
+/// The returned buffer must be freed with `rg_free_buffer`.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn rg_get_world_rgm_runtime(world: *mut WorldHandle) -> *mut ByteBuffer {
+    let result = unsafe {
+        with_world(world, |handle| {
+            let rgm_bytes = handle.rgm_bytes()?;
+            run_on_large_stack(move || serialize_rgm_runtime(rgm_bytes))
         })
     };
 
