@@ -815,7 +815,9 @@ clamps independently to the available range. Exit is tested after these changes.
 
 ## Logbook reading screen
 
-The installed log key opens the reading screen and clears the opening press.
+If `LOGBOOK.TXT` cannot be opened, the log action returns without entering the
+reading screen or suspending gameplay. Otherwise, the installed log key opens
+the reading screen and clears the opening press.
 The screen uses `SYSTEM/LOGPAPER.GXA`, tiled vertically with its first copy at
 `-(scroll_offset % 480)` and the next at that position plus 480. Text starts at
 x 30, y 70 minus the scroll offset. Negative line origins are skipped; remaining
