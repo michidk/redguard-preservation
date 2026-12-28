@@ -111,6 +111,148 @@ pub struct RgplLight {
 }
 // 64 bytes, align 4. light_type: 0 = point. color is linear RGB 0.0–1.0.
 
+// --- RGRM (typed RGM runtime data) ---
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmHeader {
+    pub magic: [u8; 4],
+    pub version: u32,
+    pub walk_map_count: u32,
+    pub walk_node_count: u32,
+    pub route_count: u32,
+    pub ravc_count: u32,
+    pub mpsz_count: u32,
+    pub raex_count: u32,
+    pub local_light_count: u32,
+    pub rope_count: u32,
+    pub flat_count: u32,
+    pub rafs_count: u32,
+}
+// 48 bytes, align 4. Arrays follow in field order.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmWalkMap {
+    pub map_id: u32,
+    pub position: [i32; 3],
+    pub radius: u32,
+    pub node_start: u32,
+    pub node_count: u32,
+}
+// 28 bytes, align 4. position remains in original engine map units.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmWalkNode {
+    pub map_index: u32,
+    pub pos_x: u16,
+    pub pos_y: i16,
+    pub pos_z: u16,
+    pub reserved: u8,
+    pub _pad: u8,
+    pub route_start: u32,
+    pub route_count: u32,
+}
+// 20 bytes, align 4.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmRoute {
+    pub target_node_id: u16,
+    pub cost: u16,
+}
+// 4 bytes, align 2.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmRavc {
+    pub offset_x: i8,
+    pub offset_y: i8,
+    pub offset_z: i8,
+    pub _pad0: u8,
+    pub vertex: u16,
+    pub _pad1: [u8; 2],
+    pub radius: u32,
+}
+// 12 bytes, align 4.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmMpsz {
+    pub flags: u8,
+    pub _pad: [u8; 3],
+    pub total_extent: [i32; 3],
+    pub center_offset: [i32; 3],
+    pub pos_extent: [i32; 3],
+    pub neg_extent: [i32; 3],
+}
+// 52 bytes, align 4.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmRaex {
+    pub values: [i16; 15],
+}
+// 30 bytes, align 2. Field order matches the RAEX record.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmLocalLight {
+    pub link: u32,
+    pub world_id: u32,
+    pub position: [i32; 3],
+    pub radius: i16,
+    pub field_16: i16,
+    pub rgb: [i16; 3],
+    pub field_1e: u8,
+    pub active: u8,
+    pub field_20: [u8; 6],
+    pub field_26: [u8; 4],
+    pub _pad: [u8; 2],
+}
+// 44 bytes, align 4. RGB remains signed engine strength, not normalized color.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmRope {
+    pub id: u32,
+    pub position: [i32; 3],
+    pub angle_y: i32,
+    pub rope_type: i32,
+    pub swing: i32,
+    pub speed: i32,
+    pub length: i16,
+    pub unknown0: u8,
+    pub _pad: u8,
+    pub static_model: [u8; 16],
+    pub rope_model: [u8; 16],
+    pub unknown1: [i32; 7],
+}
+// 96 bytes, align 4.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmFlat {
+    pub id: u32,
+    pub position: [i32; 3],
+    pub texture_id: u16,
+    pub image_id: u8,
+    pub _pad: u8,
+}
+// 20 bytes, align 4.
+
+#[derive(Clone, Copy, Pod, Zeroable)]
+#[repr(C)]
+pub struct RgrmRafs {
+    pub flags: u8,
+    pub _pad: u8,
+    pub animation_group: u16,
+    pub center: [i16; 3],
+    pub radius: i16,
+}
+// 12 bytes, align 2. Shipped maps contain no records.
+
 // --- ROB (segment archive) ---
 
 #[derive(Clone, Copy, Pod, Zeroable)]
