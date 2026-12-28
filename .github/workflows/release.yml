@@ -148,6 +148,7 @@ jobs:
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
         with:
           key: release-${{ matrix.target }}
+          cache-on-failure: true
 
       - name: Install cross
         if: matrix.cross
@@ -167,8 +168,8 @@ jobs:
         run: |
           architecture="${TARGET%%-*}"
           if [[ "$architecture" == "aarch64" ]]; then architecture=arm64; fi
-          lipo -verify_arch "$architecture" "target/$TARGET/release/$BIN_NAME"
-          lipo -verify_arch "$architecture" "target/$TARGET/release/$LIB_FILE"
+          lipo "target/$TARGET/release/$BIN_NAME" -verify_arch "$architecture"
+          lipo "target/$TARGET/release/$LIB_FILE" -verify_arch "$architecture"
 
       - name: Package archives
         run: |
