@@ -130,6 +130,118 @@ typedef struct RgplLight {          /* 64 bytes */
     uint8_t _pad[3];
 } RgplLight;
 
+/* ── RGRM (typed RGM runtime data) ────────────────────────────────── */
+
+typedef struct RgrmHeader {         /* 48 bytes */
+    uint8_t magic[4];               /* "RGRM" */
+    uint32_t version;               /* 1 */
+    uint32_t walk_map_count;
+    uint32_t walk_node_count;
+    uint32_t route_count;
+    uint32_t ravc_count;
+    uint32_t mpsz_count;
+    uint32_t raex_count;
+    uint32_t local_light_count;
+    uint32_t rope_count;
+    uint32_t flat_count;
+    uint32_t rafs_count;
+} RgrmHeader;
+
+typedef struct RgrmWalkMap {        /* 28 bytes */
+    uint32_t map_id;
+    int32_t position[3];
+    uint32_t radius;
+    uint32_t node_start;
+    uint32_t node_count;
+} RgrmWalkMap;
+
+typedef struct RgrmWalkNode {       /* 20 bytes */
+    uint32_t map_index;
+    uint16_t pos_x;
+    int16_t pos_y;
+    uint16_t pos_z;
+    uint8_t reserved;
+    uint8_t _pad;
+    uint32_t route_start;
+    uint32_t route_count;
+} RgrmWalkNode;
+
+typedef struct RgrmRoute {          /* 4 bytes */
+    uint16_t target_node_id;
+    uint16_t cost;
+} RgrmRoute;
+
+typedef struct RgrmRavc {           /* 12 bytes */
+    int8_t offset_x;
+    int8_t offset_y;
+    int8_t offset_z;
+    uint8_t _pad0;
+    uint16_t vertex;
+    uint8_t _pad1[2];
+    uint32_t radius;
+} RgrmRavc;
+
+typedef struct RgrmMpsz {           /* 52 bytes */
+    uint8_t flags;
+    uint8_t _pad[3];
+    int32_t total_extent[3];
+    int32_t center_offset[3];
+    int32_t pos_extent[3];
+    int32_t neg_extent[3];
+} RgrmMpsz;
+
+typedef struct RgrmRaex {           /* 30 bytes */
+    int16_t values[15];
+} RgrmRaex;
+
+typedef struct RgrmLocalLight {     /* 44 bytes */
+    uint32_t link;
+    uint32_t world_id;
+    int32_t position[3];
+    int16_t radius;
+    int16_t field_16;
+    int16_t rgb[3];
+    uint8_t field_1e;
+    uint8_t active;
+    uint8_t field_20[6];
+    uint8_t field_26[4];
+    uint8_t _pad[2];
+} RgrmLocalLight;
+
+typedef struct RgrmRope {           /* 96 bytes */
+    uint32_t id;
+    int32_t position[3];
+    int32_t angle_y;
+    int32_t rope_type;
+    int32_t swing;
+    int32_t speed;
+    int16_t length;
+    uint8_t unknown0;
+    uint8_t _pad;
+    uint8_t static_model[16];
+    uint8_t rope_model[16];
+    int32_t unknown1[7];
+} RgrmRope;
+
+typedef struct RgrmFlat {           /* 20 bytes */
+    uint32_t id;
+    int32_t position[3];
+    uint16_t texture_id;
+    uint8_t image_id;
+    uint8_t _pad;
+} RgrmFlat;
+
+typedef struct RgrmRafs {           /* 12 bytes */
+    uint8_t flags;
+    uint8_t _pad;
+    uint16_t animation_group;
+    int16_t center[3];
+    int16_t radius;
+} RgrmRafs;
+
+/* RGRM payload order follows the header counts: walk maps, walk nodes,
+ * routes, RAVC, MPSZ, RAEX, local lights, ropes, flats, RAFS. */
+
 /* ── ROB (segment archive) ─────────────────────────────────────────── */
 
 typedef struct RobHeader {          /* 4 bytes */
@@ -174,6 +286,7 @@ int32_t        rg_world_count(const char *assets_dir);
 ByteBuffer    *rg_get_world_descriptor(RgWorldHandle *world);
 ByteBuffer    *rg_get_world_terrain(RgWorldHandle *world);
 ByteBuffer    *rg_get_world_placements(RgWorldHandle *world);
+ByteBuffer    *rg_get_world_rgm_runtime(RgWorldHandle *world);
 ByteBuffer    *rg_decode_texture_world(RgWorldHandle *world, uint16_t texture_id, uint8_t image_id);
 ByteBuffer    *rg_decode_texture_all_frames_world(RgWorldHandle *world, uint16_t texture_id, uint8_t image_id);
 int32_t        rg_rgm_section_count_world(RgWorldHandle *world, const char *section_tag);
