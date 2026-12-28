@@ -7,7 +7,7 @@
 #     - {os: ubuntu-26.04, target: x86_64-unknown-linux-gnu, lib_file: librgpre.so}
 #     - {os: ubuntu-26.04, target: arm-unknown-linux-gnueabihf, cross: true, lib_file: librgpre.so}
 #     - {os: macos-15-intel, target: x86_64-apple-darwin, lib_file: librgpre.dylib}
-#     - {os: macos-latest, target: aarch64-apple-darwin, lib_file: librgpre.dylib}
+#     - {os: macos-15-intel, target: aarch64-apple-darwin, lib_file: librgpre.dylib}
 #     - {os: windows-latest, target: x86_64-pc-windows-msvc, lib_file: rgpre.dll}
 # @end-orcastrate
 
@@ -115,7 +115,7 @@ jobs:
             cross: false
             lib_file: "librgpre.dylib"
 
-          - os: macos-latest
+          - os: macos-15-intel
             target: aarch64-apple-darwin
             cross: false
             lib_file: "librgpre.dylib"
@@ -161,6 +161,14 @@ jobs:
 
       - name: Build release
         run: '"$BUILD_TOOL" build --release --locked --target "$TARGET"'
+
+      - name: Verify macOS binary architecture
+        if: runner.os == 'macOS'
+        run: |
+          architecture="${TARGET%%-*}"
+          if [[ "$architecture" == "aarch64" ]]; then architecture=arm64; fi
+          lipo -verify_arch "$architecture" "target/$TARGET/release/$BIN_NAME"
+          lipo -verify_arch "$architecture" "target/$TARGET/release/$LIB_FILE"
 
       - name: Package archives
         run: |
