@@ -24,6 +24,11 @@ pub struct SaveObject {
     /// Uninterpreted extension after known tails; never silently discarded.
     pub extension: Vec<u8>,
 }
+/// Null saved references do not address identity-zero allocation records.
+pub(super) fn actor_reference(identity: i32) -> Option<i32> {
+    (!matches!(identity, -1 | 0)).then_some(identity)
+}
+
 impl SaveObject {
     /// Initialized runtime identity used to bind an ordinary saved actor.
     /// Special player record identities remain distinct from this value.
@@ -38,11 +43,11 @@ impl SaveObject {
         })
     }
 
-    /// Supporting actor's SMOB identity; minus one denotes no actor support.
+    /// Supporting actor's SMOB identity; zero and minus one denote no actor support.
     /// This is an identity to resolve, never a native pointer or a vector offset.
     pub fn support_object_id(&self) -> Option<i32> {
         let identity = i32::from_le_bytes(self.body[468..472].try_into().unwrap());
-        (identity != -1).then_some(identity)
+        actor_reference(identity)
     }
 
     /// World position in signed 24.8 map units.

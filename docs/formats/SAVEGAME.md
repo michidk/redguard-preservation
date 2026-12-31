@@ -206,6 +206,11 @@ A record with object identity zero is an object a script created after load.
 The loader allocates a fresh object without attached records and reads the body
 into it. It then clears the references at offsets zero and four and the runtime
 identity, while the references at eight and twelve resolve as for any record.
+Each identity-zero record allocates a separate object in record order, even when
+several records use the same script. References containing zero or minus one resolve
+to no object; they do not select one of these identity-zero allocations. Created
+objects have their runtime update exclusion cleared and join the same spatial
+reinsertion as other restored ordinary objects.
 For a created object, the reference at offset eight is its parent, the object
 that created it. When the private variable array is present, it holds the
 object's script locals, and the authored-local offset is unused.
@@ -213,10 +218,11 @@ object's script locals, and the authored-local offset is unused.
 The unsigned two-byte field at `0x14` is the initialized runtime actor identity.
 Ordinary actor records bind to initialized actors by that identity; the special
 player record identities remain distinct. The signed word at `0x1D4` names the
-supporting actor's SMOB record identity, or minus one when no actor supports the
-object. Support replacement resolves the complete saved owner population before
+supporting actor's SMOB record identity, or zero or minus one when no actor supports
+the object. Support replacement resolves the complete saved owner population before
 writing the identity, preserving every unrelated controller, reference and tail byte.
-A null reference is distinct from runtime actor identity zero. The support record carries its own world position and orientation;
+Identity-zero allocation records are not addressable through saved object references.
+The support record carries its own world position and orientation;
 these are not offsets from the supported player. The 422-byte script state
 starts with a separate installed actor identity followed by two object identities.
 Its other fields include runtime bindings retained from the initialized owner.
@@ -276,11 +282,12 @@ independent views must reconcile that shared value. Spatial history, model trans
 references, other execution fields and optional tails remain unchanged.
 
 Parent, linked and supporting actors and the optional position-link owner use
-saved object identities. Minus one denotes no owner. A consumer binds these
+saved object identities. Zero and minus one denote no owner. A consumer binds these
 against its independently initialized actor allocations, preserving special
 player identities separately from runtime identity words. Missing, ambiguous
 or mismatched owners invalidate the complete binding population before native
-state is replaced. The optional position-link record retains its allocation
+state is replaced. Identity-zero record allocations remain distinct and bind by
+record ordinal; zero in a reference never chooses one of them. The optional position-link record retains its allocation
 even after its owner is cleared. Its signed owner word is followed by the Q8
 offset triple, cached position triple and previous cached position triple.
 Detachment clears only the owner. The allocation, stored offset, both caches and

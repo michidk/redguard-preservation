@@ -189,7 +189,14 @@ fn saved_support_identity_and_pose_round_trip() {
     objects[0].body[468..472].copy_from_slice(&(-1i32).to_le_bytes());
     assert_eq!(objects[0].support_object_id(), None);
     objects[0].body[468..472].copy_from_slice(&0i32.to_le_bytes());
-    assert_eq!(objects[0].support_object_id(), Some(0));
+    assert_eq!(objects[0].support_object_id(), None);
+    let encoded = encode_save_objects(&objects).unwrap();
+    let decoded = parse_save_objects(&encoded).unwrap();
+    assert_eq!(
+        decoded, objects,
+        "null reference decoding preserves the raw record"
+    );
+    assert_eq!(&decoded[0].body[468..472], &[0; 4]);
 }
 
 #[test]

@@ -84,7 +84,8 @@ pub struct SaveActorController {
 }
 
 /// Saved object references are identities, never host pointers. The null saved
-/// identity is minus one, independently of the unsigned runtime identity word.
+/// identities are zero and minus one, independently of allocation record identities
+/// and the unsigned runtime identity word.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SaveActorReferences {
     pub parent: Option<i32>,
@@ -301,7 +302,8 @@ impl SaveObject {
     }
 
     /// Replace the supporting actor's saved identity in a bound population.
-    /// None writes the null identity; Some(-1), foreign identities, mismatched
+    /// None clears the reference, preserving an existing null encoding. Some(0),
+    /// Some(-1), foreign identities, mismatched
     /// receiver identity and malformed framing reject before any mutation.
     /// Runtime pointers, actor poses and every unrelated record byte are unchanged.
     /// This does not certify other references or a complete save slot.
@@ -321,10 +323,12 @@ impl SaveObject {
         }
         owners.receiver(owner.object_id)?;
         if let Some(identity) = support {
-            owners.receiver(identity)?;
+            owners.reference_receiver(identity)?;
         }
         super::encode_save_objects(std::slice::from_ref(self))?;
-        self.body[0x1d4..0x1d8].copy_from_slice(&support.unwrap_or(-1).to_le_bytes());
+        if support != self.support_object_id() {
+            self.body[0x1d4..0x1d8].copy_from_slice(&support.unwrap_or(-1).to_le_bytes());
+        }
         Ok(())
     }
 
@@ -352,13 +356,16 @@ impl SaveObject {
         }
         owners.receiver(owner.object_id)?;
         if let Some(target) = target {
-            owners.receiver(target)?;
+            owners.reference_receiver(target)?;
         }
         super::encode_save_objects(std::slice::from_ref(self))?;
-        if self.position_link()?.is_none() {
-            return Err(invalid("allocation absent"));
+        let link = self
+            .position_link()?
+            .ok_or_else(|| invalid("allocation absent"))?;
+        if link.owner != target {
+            self.opaque_60.as_mut().unwrap()[..4]
+                .copy_from_slice(&target.unwrap_or(-1).to_le_bytes());
         }
-        self.opaque_60.as_mut().unwrap()[..4].copy_from_slice(&target.unwrap_or(-1).to_le_bytes());
         Ok(())
     }
 
@@ -414,7 +421,13 @@ impl SaveObject {
         owners.receiver(owner.object_id)?;
         let mut staged = self.clone();
         staged.body[0x21..0x25].copy_from_slice(&u32::from(state.is_some()).to_le_bytes());
-        staged.opaque_60 = state.map(|_| [0; 60]);
+        staged.opaque_60 = state.map(|_| {
+            self.opaque_60.unwrap_or_else(|| {
+                let mut allocation = [0; 60];
+                allocation[..4].copy_from_slice(&(-1i32).to_le_bytes());
+                allocation
+            })
+        });
         if let Some(state) = state {
             staged.replace_position_link(owner, state.link, owners)?;
             for (bytes, word) in staged.opaque_60.as_mut().unwrap()[40..]
@@ -565,7 +578,7 @@ impl SaveObject {
             let triple = |offset| std::array::from_fn(|axis| word(offset + axis * 4));
             let owner = word(0);
             SavePositionLink {
-                owner: (owner != -1).then_some(owner),
+                owner: super::runtime::actor_reference(owner),
                 offset_q8: triple(4),
                 position_q8: triple(16),
                 previous_position_q8: triple(28),
@@ -579,7 +592,7 @@ impl SaveObject {
         let word = |offset| u32::from_le_bytes(self.body[offset..offset + 4].try_into().unwrap());
         let short = |offset| i16::from_le_bytes(self.body[offset..offset + 2].try_into().unwrap());
         let triple = |offset| std::array::from_fn(|axis| word(offset + axis * 4) as i32);
-        let reference = |value| (value != -1).then_some(value);
+        let reference = super::runtime::actor_reference;
         let stable = triple(0x108);
         let link = match (word(0x21), &self.opaque_60) {
             (0, None) => None,
@@ -685,11 +698,16 @@ pub struct SaveActorBinding {
 #[derive(Debug)]
 pub struct SaveActorOwners {
     receivers: BTreeMap<i32, usize>,
+    created: Vec<usize>,
+    record_receivers: Vec<usize>,
 }
 
 impl SaveActorOwners {
     /// Validate the complete census, identity words and every decoded reference.
-    /// Missing, duplicate or foreign ownership rejects the complete population.
+    /// Nonzero identities bind independently of record order and must be unique.
+    /// Identity-zero allocations must occur in SMOB record order among the supplied
+    /// initialized bindings: the loader allocates one fresh owner for each such record.
+    /// These allocations are selected by [`Self::record_receiver`], not by references.
     pub fn bind(objects: &[SaveObject], initialized: &[SaveActorBinding]) -> Result<Self> {
         let invalid =
             |message: String| Error::Parse(format!("save game SMOB ownership: {message}"));
@@ -697,26 +715,47 @@ impl SaveActorOwners {
             return Err(invalid("initialized actor census differs".into()));
         }
         let mut receivers = BTreeMap::new();
+        let mut created = Vec::new();
         for (index, owner) in initialized.iter().enumerate() {
-            if owner.object_id == -1 || receivers.insert(owner.object_id, index).is_some() {
+            if owner.object_id == 0 {
+                created.push(index);
+            } else if owner.object_id == -1 || receivers.insert(owner.object_id, index).is_some() {
                 return Err(invalid(format!(
                     "initialized actor identity {} is null or duplicated",
                     owner.object_id
                 )));
             }
         }
-        let result = Self { receivers };
+        let mut result = Self {
+            receivers,
+            created,
+            record_receivers: Vec::with_capacity(objects.len()),
+        };
         let mut saved = std::collections::BTreeSet::new();
-        for object in objects {
-            let index = result.receiver(object.object_id)?;
-            if !saved.insert(object.object_id)
-                || initialized[index].runtime_identifier != object.runtime_identifier()
-            {
+        let mut next_created = 0;
+        for (record, object) in objects.iter().enumerate() {
+            let index = if object.object_id == 0 {
+                let index = result.created.get(next_created).copied().ok_or_else(|| {
+                    invalid(format!("record {record}: created allocation absent"))
+                })?;
+                next_created += 1;
+                index
+            } else {
+                if !saved.insert(object.object_id) {
+                    return Err(invalid(format!(
+                        "actor {} saved identity duplicated",
+                        object.object_id
+                    )));
+                }
+                result.receiver(object.object_id)?
+            };
+            if initialized[index].runtime_identifier != object.runtime_identifier() {
                 return Err(invalid(format!(
-                    "actor {} saved identity duplicated or runtime binding differs",
+                    "record {record} actor {} runtime binding differs",
                     object.object_id
                 )));
             }
+            result.record_receivers.push(index);
             let references = object.actor_state()?.references;
             for (field, identity) in [
                 ("parent", references.parent),
@@ -734,15 +773,49 @@ impl SaveActorOwners {
                 }
             }
         }
+        if next_created != result.created.len() {
+            return Err(invalid("created allocation census differs".into()));
+        }
         Ok(result)
     }
 
-    /// Resolve one saved identity into the caller's native allocation order.
+    /// Resolve a saved record ordinal to its initialized allocation, including
+    /// distinct identity-zero objects. The ordinal is into the `objects` passed to bind.
+    pub fn record_receiver(&self, record: usize) -> Result<usize> {
+        self.record_receivers.get(record).copied().ok_or_else(|| {
+            Error::Parse(format!(
+                "save game SMOB ownership: record {record} is not initialized"
+            ))
+        })
+    }
+
+    /// Resolve a unique saved allocation identity to native allocation order.
+    /// A single identity-zero allocation remains available for compatibility;
+    /// multiple such allocations require [`Self::record_receiver`]. In decoded
+    /// object references, zero and minus one always represent no actor.
     pub fn receiver(&self, object_id: i32) -> Result<usize> {
+        if object_id == 0 {
+            return match self.created.as_slice() {
+                [index] => Ok(*index),
+                _ => Err(Error::Parse(
+                    "save game SMOB ownership: identity zero requires a unique record allocation"
+                        .into(),
+                )),
+            };
+        }
         self.receivers.get(&object_id).copied().ok_or_else(|| {
             Error::Parse(format!(
                 "save game SMOB ownership: actor {object_id} is not initialized"
             ))
         })
+    }
+
+    fn reference_receiver(&self, identity: i32) -> Result<usize> {
+        if super::runtime::actor_reference(identity).is_none() {
+            return Err(Error::Parse(format!(
+                "save game SMOB ownership: {identity} is a null actor reference"
+            )));
+        }
+        self.receiver(identity)
     }
 }

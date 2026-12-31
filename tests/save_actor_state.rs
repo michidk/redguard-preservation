@@ -194,3 +194,144 @@ fn position_link_preserves_detached_independent_caches() {
     object.opaque_60 = None;
     assert!(object.position_link().is_err());
 }
+
+#[test]
+fn repeated_created_records_bind_distinct_allocations_in_record_order() {
+    let mut created = synthetic();
+    created.object_id = 0;
+    let ordinary = synthetic();
+    let initialized = [
+        SaveActorBinding {
+            object_id: 7,
+            runtime_identifier: 0,
+        },
+        SaveActorBinding {
+            object_id: 0,
+            runtime_identifier: 0,
+        },
+        SaveActorBinding {
+            object_id: 0,
+            runtime_identifier: 0,
+        },
+    ];
+    let objects = [created.clone(), ordinary, created.clone()];
+    let owners = SaveActorOwners::bind(&objects, &initialized).unwrap();
+    assert_eq!(owners.record_receiver(0).unwrap(), 1);
+    assert_eq!(owners.record_receiver(1).unwrap(), 0);
+    assert_eq!(owners.record_receiver(2).unwrap(), 2);
+    assert_eq!(owners.receiver(7).unwrap(), 0);
+    assert!(owners.receiver(0).is_err());
+    assert!(owners.record_receiver(3).is_err());
+    assert!(
+        SaveActorOwners::bind(&[created.clone(), created.clone(), created], &initialized).is_err()
+    );
+    let mut wrong = objects.clone();
+    wrong[0].body[20..22].copy_from_slice(&1u16.to_le_bytes());
+    assert!(SaveActorOwners::bind(&wrong, &initialized).is_err());
+}
+
+#[test]
+fn zero_references_are_null_even_with_a_created_allocation() {
+    let mut ordinary = synthetic();
+    ordinary.body[0x21..0x25].copy_from_slice(&1u32.to_le_bytes());
+    ordinary.opaque_60 = Some([0; 60]);
+    for offset in [8, 12, 0x1d4] {
+        ordinary.body[offset..offset + 4].copy_from_slice(&0i32.to_le_bytes());
+    }
+    let mut created = synthetic();
+    created.object_id = 0;
+    let initialized = [
+        SaveActorBinding {
+            object_id: 7,
+            runtime_identifier: 0,
+        },
+        SaveActorBinding {
+            object_id: 0,
+            runtime_identifier: 0,
+        },
+    ];
+    let originals = [ordinary.clone(), created];
+    let owners = SaveActorOwners::bind(&originals, &initialized).unwrap();
+    let refs = ordinary.actor_state().unwrap().references;
+    assert_eq!(refs.parent, None);
+    assert_eq!(refs.linked, None);
+    assert_eq!(refs.support, None);
+    assert_eq!(refs.position_link_owner, None);
+    assert_eq!(ordinary.position_link().unwrap().unwrap().owner, None);
+    let before = ordinary.clone();
+    ordinary
+        .replace_support(initialized[0], None, &owners)
+        .unwrap();
+    ordinary
+        .replace_position_link_owner(initialized[0], None, &owners)
+        .unwrap();
+    let allocation = ordinary.position_link_allocation().unwrap();
+    ordinary
+        .replace_position_link_allocation(initialized[0], allocation, &owners)
+        .unwrap();
+    assert_eq!(
+        ordinary, before,
+        "no-op typed edits retain the raw null encoding"
+    );
+    assert!(
+        ordinary
+            .replace_support(initialized[0], Some(0), &owners)
+            .is_err()
+    );
+    assert!(
+        ordinary
+            .replace_position_link_owner(initialized[0], Some(0), &owners)
+            .is_err()
+    );
+    assert_eq!(ordinary, before, "rejected zero references remain atomic");
+}
+
+#[test]
+fn nonzero_record_bindings_remain_independent_of_allocation_order() {
+    let first = synthetic();
+    let mut second = synthetic();
+    second.object_id = 8;
+    second.body[20..22].copy_from_slice(&23u16.to_le_bytes());
+    let initialized = [
+        SaveActorBinding {
+            object_id: 8,
+            runtime_identifier: 23,
+        },
+        SaveActorBinding {
+            object_id: 7,
+            runtime_identifier: 0,
+        },
+    ];
+    let objects = [first, second];
+    let owners = SaveActorOwners::bind(&objects, &initialized).unwrap();
+    assert_eq!(owners.record_receiver(0).unwrap(), 1);
+    assert_eq!(owners.record_receiver(1).unwrap(), 0);
+    assert_eq!(owners.receiver(7).unwrap(), 1);
+    assert_eq!(owners.receiver(8).unwrap(), 0);
+    let mut duplicate = objects.clone();
+    duplicate[1].object_id = 7;
+    assert!(SaveActorOwners::bind(&duplicate, &initialized).is_err());
+}
+
+#[test]
+fn null_reference_edits_change_only_the_requested_owner_word() {
+    let mut object = synthetic();
+    object.body[0x1d4..0x1d8].copy_from_slice(&0i32.to_le_bytes());
+    let initialized = [SaveActorBinding {
+        object_id: 7,
+        runtime_identifier: 0,
+    }];
+    let owners = SaveActorOwners::bind(std::slice::from_ref(&object), &initialized).unwrap();
+    let original = object.clone();
+    object
+        .replace_support(initialized[0], Some(7), &owners)
+        .unwrap();
+    assert_eq!(object.support_object_id(), Some(7));
+    object
+        .replace_support(initialized[0], None, &owners)
+        .unwrap();
+    assert_eq!(object.support_object_id(), None);
+    let mut expected = original;
+    expected.body[0x1d4..0x1d8].copy_from_slice(&(-1i32).to_le_bytes());
+    assert_eq!(object, expected);
+}
