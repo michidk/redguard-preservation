@@ -840,6 +840,10 @@ retains the saved speed even when the location or duration operand changes.
 The first and third words and the upper 16 bits of the fourth word do not affect
 this handler. Load preserves the phase and speed without invoking the handler.
 
+FacePlayer uses the saved invocation counter, the receiver's pose and the
+selected player's pose. It does not read or write the four continuation words;
+loading the task does not perform an initial turn.
+
 AmbientSound retains its sample slot in the first word, with all-ones meaning
 no sample. Its other three words are zero. A retained active sample index refers
 to the playback service owner, not to a new playback request.
