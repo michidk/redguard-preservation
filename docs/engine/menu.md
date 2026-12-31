@@ -34,7 +34,11 @@ for presentation. Texture filtering precedes this [framebuffer conversion](fog.m
 
 At width 640 the menu uses `FONTS/FONTNORM.FNT` for normal and grayed text, and `FONTS/FONTSEL.FNT` for the current selection. At other widths it can select the smaller `FONTNORS.FNT` and `FONTSELS.FNT` glyphs. `hi_res_menu` affects that font-switch path. The `HINORMAL`/`HISELECT` files are not these book-menu fonts.
 
-Each enabled glyph advances by its width plus one texel. Space also adds the width of the next glyph. Center/right alignment subtracts half/all of that accumulated width before painting; glyph left/top offsets still apply. Zero pixels are transparent. In the normal font, the normal text blitter adds five to each nonzero palette index. For each nonzero glyph pixel, grayed text adds four to the existing destination page index, preserving the paper shading. Selected text copies the selected-font indices. Nonselectable text uses the low four bits plus 144. These styles come from the menu font brightness/blitter settings, not the FNT palette alone.
+Each enabled glyph advances by its width plus one texel. Space also adds the width of the next glyph. Center/right alignment subtracts half/all of that accumulated width before painting; glyph left/top offsets still apply. Zero pixels are transparent.
+
+Large normal book labels use alpha 140. The small normal font used for Save/Load rows instead inherits the configured normal-font alpha from `SYSTEM.INI` `[3dfx] font_norm`, whose default is 255. Selected fonts inherit the configured `font_sel` alpha, also 255 by default. Grayed and nonselectable book-font copies use alpha 50 and 20 respectively.
+
+For indexed page-texture painting, alpha selects the blitter rather than continuous transparency: values 200..255 copy the glyph index, 100..199 add five to it, 40..99 add four to the destination page index, and 0..39 use the glyph index's low four bits plus 144. Consequently the default small normal and selected text keeps its glyph indices, while large normal labels receive the five-index shift. These rules use the shared page palette, not the font's own palette; the font colour factor does not modulate these indexed writes.
 
 ## Selection and actions
 
@@ -171,9 +175,15 @@ book context; the five shortcuts enter their destination pages directly.
 
 Existing saves are ordered by the filesystem modification time of `SAVEGAME.SAV`, newest first. Equal timestamps retain ascending save-directory number order.
 
+Catalog construction reads each `SAVEGAME.SAV` for its description, world identity and thumbnail. It does not read the per-world `TSG` snapshots; their runtime state is needed only when restoring a save.
+
 Main action 1 opens Save on page 1. Its camera moves directly to `(336, 0, 0)` with fractional step `0.15`, without turning a page. Action 100 returns directly to the origin. Main action 2 opens Load on page 2 using the three-part camera sweep to the origin and a forward MB_PG01 turn delayed by four updates. Action 200 reverses that turn and repeats the sweep to the origin.
 
 Save displays `<NEW SAVE GAME>` as its first selectable row on the first list page, followed by eight existing saves. Subsequent list pages contain nine existing saves. Load displays nine existing saves per list page. Rows are addressed by their ordered entry index and list-page offset, not by action alone: existing Save rows share action 102, and Load rows share action 202. Missing saves produce empty, disabled rows. The `<NEW SAVE GAME>` row and the existing-save rows on both pages draw with the small font pair (`FONTNORS.FNT` normal, `FONTSELS.FNT` selected) even at width 640; the page titles and every other entry keep the normal pair. Slot descriptions are copied into menu labels with a limit of forty characters.
+
+Left and Right change list pages while a save/load row is selected. They do not change the list page while `MAIN PAGE` is selected. Save and Load have independent current list pages, retained when returning through the main page. The first Load list page selects its first populated row, or `MAIN PAGE` if empty. Other page changes retain the selected row when it has a label; otherwise selection traverses backward to an eligible row. List navigation stops at its first and last populated pages.
+
+Previous/next markers are `<` and `>` drawn with the selected normal font on the heading's texture. Their vertical pen coordinate is zero. The previous-page pen is at horizontal texel 20; the next-page pen is at texel 236 minus the width of the selected-font `>` glyph. A marker is present only when a page exists in that direction. These markers are runtime paint, not `MENU.INI` entries.
 
 Action 101 asks for `Game Description` before creating a save. Action 102 opens the same input dialog with the existing description before overwriting that save. The input accepts at most 64 characters, requires nonempty text to confirm, and permits Escape to cancel. New manual saves use the first free directory number from 2 through 299. The Save list excludes the slot numbered zero; Load may include it. Delete on an existing save opens a `DELETE GAME?` confirmation that includes its description.
 
@@ -222,7 +232,7 @@ Other retained contexts skip this entry delay.
 Centered dialog text starts at `x + trunc((available_width - text_width) / 2)`, where `trunc` rounds toward zero. A zero available width centers the measured text around `x`.
 
 The reserved quick-save slot is zero, with description `Quick Save Game`.
-The reserved automatic-save slot is one, with description `Redguard AutoSave`.
+The reserved automatic-save slot is one, with description `Redguard AutoSave`. It is not listed on the manual Save or Load pages.
 When Quit closes the menu outside the startup context, the menu prepares this
 automatic save. With the selected-player death override active, preparation
 removes the reserved slot's `SAVEGAME.SAV` instead of writing it. Otherwise it
