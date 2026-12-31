@@ -833,6 +833,13 @@ MoveByAxis retains its signed target in the first word. The remaining words of
 these handlers are zero. Loading these slots preserves the retained words;
 continuation must not run the initial callback to reconstruct them.
 
+WanderToLocation retains its signed movement speed in the second word and its
+started phase in the low 16 bits of the fourth word. A zero phase computes speed
+from the current distance and duration on the next invocation; a nonzero phase
+retains the saved speed even when the location or duration operand changes.
+The first and third words and the upper 16 bits of the fourth word do not affect
+this handler. Load preserves the phase and speed without invoking the handler.
+
 AmbientSound retains its sample slot in the first word, with all-ones meaning
 no sample. Its other three words are zero. A retained active sample index refers
 to the playback service owner, not to a new playback request.
