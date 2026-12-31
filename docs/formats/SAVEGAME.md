@@ -833,6 +833,13 @@ AmbientSound retains its sample slot in the first word, with all-ones meaning
 no sample. Its other three words are zero. A retained active sample index refers
 to the playback service owner, not to a new playback request.
 
+AmbientRTX also retains a signed sample slot in its first word, with all-ones
+meaning no sample and the other words unused. The handler replaces this value
+from the label's RTX cache entry on each invocation. Loading clears that cache
+and stops its sample channels. The first resumed invocation resolves the label
+again, even when its elapsed counter is nonzero; the remembered saved sample
+does not identify the new cache entry or start its playback.
+
 ### Dialogue and animation task service ownership
 
 An RTX slot retains its signed dialogue-record index in the first native word
