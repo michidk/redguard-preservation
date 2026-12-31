@@ -844,6 +844,17 @@ FacePlayer uses the saved invocation counter, the receiver's pose and the
 selected player's pose. It does not read or write the four continuation words;
 loading the task does not perform an initial turn.
 
+WalkForward uses the saved invocation counter and the receiving actor's restored
+controller, pose and animation. It does not read or write the four continuation
+words, including when it delegates to MoveForward in deep water. Loading the task
+does not perform a movement step.
+
+showObjLoc retains its unsigned invocation count in the first word. Each call
+increments that count with wrapping arithmetic. Only a resulting count of one
+with an elapsed counter of zero initializes and updates the scripted camera;
+later calls perform the release step. The other three words are unused. Loading
+preserves the count separately from the restored camera records and globals.
+
 AmbientSound retains its sample slot in the first word, with all-ones meaning
 no sample. Its other three words are zero. A retained active sample index refers
 to the playback service owner, not to a new playback request.
@@ -863,6 +874,14 @@ remaining two words are zero. These words do not serialize the dialogue record
 or audio payload. World-state loading clears the shared dialogue table and
 sample channels before restoring object tasks. A resumed RTX task observes the
 cleared record and completes without looking up or replaying its saved label.
+
+rtxAnim retains its signed sample slot in the first native word. The second word
+packs the animation-cycle index in the upper 16 bits and the dialogue-record
+index in the lower 16 bits. The cycle index selects one of three animation
+operands, ordered third, fourth, then second. The other words are unused. Initial
+label lookup and animation setup require both zero elapsed time and a zero packed
+word. A resumed task retains its cycle index and observes the cleared shared
+dialogue table without replaying the label or resetting the receiver's animation.
 
 PushAnimation and PushControlAnimation retain their started phase in the first
 native word, zero before starting and one afterward. Their other three words
