@@ -65,6 +65,35 @@ fn object() -> rgpre::import::savegame::SaveObject {
 }
 
 #[test]
+fn rope_attachment_retains_identity_node_and_signed_motion_without_rebinding() {
+    use rgpre::import::savegame::SaveRopeAttachment;
+    let mut object = object();
+    assert_eq!(object.rope_attachment().unwrap(), None);
+    object.rope_id = 17;
+    let mut tail = [0; 8];
+    tail[..4].copy_from_slice(&3i32.to_le_bytes());
+    tail[4..].copy_from_slice(&(-219i32).to_le_bytes());
+    object.attachment = Some(tail);
+    let before = object.clone();
+    assert_eq!(
+        object.rope_attachment().unwrap(),
+        Some(SaveRopeAttachment {
+            rope_id: 17,
+            node: 3,
+            motion: -219
+        })
+    );
+    assert_eq!(object, before);
+    object.attachment.as_mut().unwrap()[..4].copy_from_slice(&(-1i32).to_le_bytes());
+    assert_eq!(object.rope_attachment().unwrap().unwrap().node, -1);
+    object.rope_id = 0;
+    assert!(object.rope_attachment().is_err());
+    object.attachment = None;
+    object.rope_id = 17;
+    assert!(object.rope_attachment().is_err());
+}
+
+#[test]
 fn light_decodes_signed_strengths_and_retained_modulation_phase() {
     let mut object = object();
     let mut bytes = [0; 41];

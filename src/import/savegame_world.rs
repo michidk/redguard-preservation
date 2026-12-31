@@ -96,6 +96,17 @@ pub struct SaveRope {
     pub body: [u8; 138],
 }
 
+/// An actor's retained rope binding, reconstructed independently of saved pointers.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SaveRopeAttachment {
+    /// Saved rope identity, resolved against the initialized rope allocation.
+    pub rope_id: u32,
+    /// Zero-based link index; the consumer checks it against the rope's link count.
+    pub node: i32,
+    /// Retained signed planar speed in Q8 map units, used by detachment.
+    pub motion: i32,
+}
+
 impl SaveRope {
     /// Three rope list references resolved by rope identity by the loader.
     pub fn list_references(&self) -> [u32; 3] {
@@ -153,6 +164,23 @@ pub struct SaveActorFlat {
 }
 
 impl super::SaveObject {
+    /// Decode the attachment tail without resolving a rope or running attachment logic.
+    /// Header identity and tail presence must agree. Link bounds require an initialized rope.
+    pub fn rope_attachment(&self) -> Result<Option<SaveRopeAttachment>> {
+        match (self.rope_id, self.attachment) {
+            (0, None) => Ok(None),
+            (0, Some(_)) | (_, None) => Err(Error::Parse(format!(
+                "save game SMOB actor {}: rope identity {} and attachment tail presence disagree",
+                self.object_id, self.rope_id
+            ))),
+            (rope_id, Some([a, b, c, d, e, f, g, h])) => Ok(Some(SaveRopeAttachment {
+                rope_id,
+                node: i32::from_le_bytes([a, b, c, d]),
+                motion: i32::from_le_bytes([e, f, g, h]),
+            })),
+        }
+    }
+
     /// Decode retained light controls without allocation defaults or script calls.
     pub fn light(&self) -> Option<SaveActorLight> {
         self.opaque_41.as_ref().map(|bytes| {

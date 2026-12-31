@@ -405,6 +405,10 @@ and constructing a fresh attachment. The actor receives that fresh pointer;
 the saved attachment pointer is not reused. The saved attachment node and motion
 word are then restored into the fresh attachment.
 
+The eight-byte attachment tail stores the signed link index followed by the
+signed planar motion in Q8 map units. Its rope identity comes from the `SMOB`
+record header.
+
 When restoring `SMRP`, the rope's list references are resolved by rope identity.
 The current link-array and end-model pointers are retained. If the selected
 player has an attachment, the rope's current attachment-list head is retained

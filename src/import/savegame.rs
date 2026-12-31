@@ -52,8 +52,9 @@ pub use globals::{
 #[path = "savegame_world.rs"]
 mod world;
 pub use world::{
-    SaveActorFlat, SaveActorLight, SaveFamily, SaveRope, SaveRopeSwing, SaveSpatialGrid,
-    SaveSpatialList, parse_save_families, parse_save_ropes, parse_save_spatial_grid,
+    SaveActorFlat, SaveActorLight, SaveFamily, SaveRope, SaveRopeAttachment, SaveRopeSwing,
+    SaveSpatialGrid, SaveSpatialList, parse_save_families, parse_save_ropes,
+    parse_save_spatial_grid,
 };
 
 #[path = "savegame_image.rs"]
