@@ -140,7 +140,7 @@ into 11025 Hz and an 11025 Hz sample into 5512 Hz.
 | `ropes_load` | `yes` | When off, map loading builds no `MPRP` ropes. |
 | `task_system` | `yes` | Initial value of the `task` cheat: on runs actor entry, task, and main script stages. See [cheats](../engine/cheats.md) and [SOUP update gates](../engine/SOUP.md#ordinary-update-gates). |
 | `animation_system` | `yes` | Initial value of the `animation` cheat: on runs actor animation playback and animation-gated combat timing. See [cheats](../engine/cheats.md). |
-| `start_fade` | `on` | Whether the first world entered at startup without the book menu (first run with no autosave) fades the loading screen out and the world in from black. `0` cuts directly. Later world loads always fade. |
+| `start_fade` | `on` | Whether the first world entered at startup without the book menu (first run with no autosave) fades the loading screen out and the world in from black. `0` cuts directly. Later destination-artwork loads fade; book loads using a saved screen retain that picture and cut to the restored world. |
 | `max_active_objects` | `32` | Reusable actor-pool capacity, clamped to at least 10. |
 | `max_effects` | `32` | Capacity of the [environmental effect pool](../engine/SOUP.md#environmental-effect-animation). Negative values become 0; 0 disables the pool. |
 | `max_particles` | `512` | Capacity of the particle array used by `ScriptParticles`. `0` or negative disables particles. |

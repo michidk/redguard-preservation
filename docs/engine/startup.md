@@ -248,6 +248,10 @@ zero without consuming a draw. The full-screen picture uses its own palette. New
 Loading an existing save from the book suppresses the destination loading
 artwork. The progress bar uses the saved screen image instead. This path does
 not select an artwork frame and consumes no artwork-selection random draw.
+The book camera approaches its selected snapshot before this image becomes the
+full-screen loading background. The saved-screen path keeps that image visible
+through loading and cuts to the restored world without the artwork path's
+black fade-out and world fade-in.
 Cross-world loading still opens the destination sky and consumes its initial
 scroll-direction draw from the shared engine random stream.
 

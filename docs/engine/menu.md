@@ -306,6 +306,13 @@ MB_PG01 changes Z by +4 when a forward turn reaches frame four, and by -4 when a
 
 The startup camera move to the origin uses a fractional step of `0.15`.
 
+Continue and selecting an existing Load row move the camera to `(-4, -100, 240)`
+with no angle change and fractional step `0.15`. The active page frames are
+retained during this move. The camera approaches the gameplay snapshot before
+the menu returns to its caller. Load retains the selected slot and replaces the
+main-page snapshot before this exit; the saved full-screen image then supplies
+the world-loading background.
+
 Camera requests form an ordered queue. Each request specifies a target position, angle changes, and a fractional step. Position interpolates linearly from the previous settled position; angles interpolate from their previous values by the supplied changes. The first rendered sample uses the request's fractional step, rather than zero. Each update samples the current fraction, then adds that same step. If the incremented value is greater than one, that update replaces the sample with the settled target and advances to the next request. Camera coordinates and angle samples truncate toward zero to engine integers before rendering.
 
 The submenu requests use these camera paths. Each row's targets execute in order. Angle values are changes in the first camera angle, in 2048 units per revolution; the other two angles do not change.
