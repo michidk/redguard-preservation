@@ -171,6 +171,10 @@ It returns no request when none is held. The retained request is consumed near
 the start of the following gameplay update. Escape enters the ordinary in-game
 book context; the five shortcuts enter their destination pages directly.
 
+Escape from any of these five shortcut-entry contexts returns directly to the
+world after key release, rather than navigating through the page's parents.
+The ordinary Escape-entry book retains its hierarchical Back behavior.
+
 ## Save and load pages
 
 Existing saves are ordered by the filesystem modification time of `SAVEGAME.SAV`, newest first. Equal timestamps retain ascending save-directory number order.
@@ -245,6 +249,11 @@ request before ordinary world processing, calls Quick Save, then clears the
 request. Menu requests and the Quick Save request are latched independently, so
 both can be pending together. The next loop handles the menu request first. If
 the menu returns without ending the world loop, Quick Save is consumed afterward.
+
+Quick Save presents `Game Saved.` in the installed confirmation frame over the
+retained world image, with centered selected GUI text and no
+confirmation choices. After writing reserved slot zero it waits 500 milliseconds,
+then restores the retained view and resumes gameplay without an acknowledgement.
 
 Before preparing a slot, the save writer requires at least 10 MiB of available
 disk space. Below that threshold it displays the failure message and returns
