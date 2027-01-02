@@ -337,9 +337,9 @@ checksum = "a31eee39dddec8330830986fcd7625edb5a24ec90ea038215273bbc3adb08ac6"
 
 [[package]]
 name = "delharc"
-version = "0.8.0"
+version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9cfdcd2bee8dc367afd9064f3b0849156a4c29fc70d98370dae62773594d04dd"
+checksum = "ebb9614dcccc9993d174dc022f00aca5e6c269ac9f9724d1a70adaa3ef0e7722"
 dependencies = [
  "bitflags",
  "bytemuck",
